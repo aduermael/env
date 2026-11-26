@@ -459,9 +459,9 @@ RUN set -eux; \
     chmod -R g+rwX,a+rX "${COREPACK_HOME}" "${PNPM_HOME}"; \
     find "${COREPACK_HOME}" "${PNPM_HOME}" -type d -exec chmod g+s {} +
 
-ARG GROK_CLI_VERSION=1.0.89
-ARG GROK_CLI_SHA256_AMD64=a3dface51d9bdc71fd121e0481dd02d9b46a721f7a6b892f756480e9666eba1f
-ARG GROK_CLI_SHA256_ARM64=641b3e500d6420d3b07117a2c857cceeb82b33f4b53d23a95895bd76a4773f96
+ARG GROK_CLI_VERSION=1.0.92
+ARG GROK_CLI_SHA256_AMD64=add4d201dbf2c0bd6077a36feb55a76939de30bae48dbb06f16b2307d38ceacb
+ARG GROK_CLI_SHA256_ARM64=8c74f1dc6cdc1befff6b9faada06bec4cf6759d04f2a60cdc28ece5ff696b44f
 RUN set -eux; \
     image_arch="${TARGETARCH:-$(dpkg --print-architecture)}"; \
     case "${image_arch}" in \
@@ -481,9 +481,9 @@ RUN set -eux; \
 # bin/codex, bin/codex-code-mode-host, codex-package.json, codex-path/rg, and
 # codex-resources/bwrap. Installing the bare codex-${target} binary alone
 # makes `codex` exit with "this CLI has no complete local package".
-ARG CODEX_VERSION=rust-v0.170.0
-ARG CODEX_SHA256_AMD64=a77ff87be7ba809d715728270a78f5ce3527dc07529416d1ef8929b90b8475eb
-ARG CODEX_SHA256_ARM64=3f7e1ae38c4fe27322e082b855e8eec936d08fa538d62b71c07e2a53f34e8847
+ARG CODEX_VERSION=rust-v0.172.0
+ARG CODEX_SHA256_AMD64=63e3b00065ed7f62166d0522e17f663cb866a31d80d03e63365482ed34a1d991
+ARG CODEX_SHA256_ARM64=faf17b8071927f33346a805dc8cb45de4e08c0d75cf0e5e68cecddca28b8861e
 RUN set -eux; \
     image_arch="${TARGETARCH:-$(dpkg --print-architecture)}"; \
     case "${image_arch}" in \
