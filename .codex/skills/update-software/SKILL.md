@@ -1,6 +1,6 @@
 ---
 name: update-software
-description: Manual-only workflow for updating the Grok Build, Codex, Cursor CLI, Claude Code CLI, Google Cloud CLI (gcloud), GitHub CLI (gh), kubectl, Dagger CLI, Terraform, Playwright, herdr, or herdr-core (hc) release pin in this repo. Use only when the user explicitly invokes $update-software or asks to run the update-software skill; it checks for a clean Git worktree, runs the matching ./scripts/update-*.sh, and opens a GitHub PR if dev.Dockerfile changes.
+description: Manual-only workflow for updating the Grok Build, Codex, Cursor CLI, Claude Code CLI, Google Cloud CLI (gcloud), GitHub CLI (gh), kubectl, Dagger CLI, Terraform, Playwright, herdr, herdr-core (hc), or Stripe CLI release pin in this repo. Use only when the user explicitly invokes $update-software or asks to run the update-software skill; it checks for a clean Git worktree, runs the matching ./scripts/update-*.sh, and opens a GitHub PR if dev.Dockerfile changes.
 ---
 
 # Update software pins
@@ -21,6 +21,7 @@ Supported `PACKAGE` values:
 - `gh` — `./scripts/update-gh.sh` (without a release argument, tracks the newest stable GitHub CLI release)
 - `herdr` — `./scripts/update-herdr.sh` (without a release argument, tracks the newest stable release published at herdr.dev)
 - `herdr-core` — `./scripts/update-herdr-core.sh` (without a release argument, tracks the newest release published at releases.herdr.dev/core; `hc`, the server the Herdr desktop app talks to)
+- `stripe` — `./scripts/update-stripe.sh` (without a release argument, tracks the newest stable Stripe CLI release)
 
 ## Workflow
 
@@ -45,6 +46,7 @@ Pass one optional release argument only when the user requested a specific versi
 ./.codex/skills/update-software/scripts/update-software-pr.sh gh 2.98.0
 ./.codex/skills/update-software/scripts/update-software-pr.sh herdr 0.9.5
 ./.codex/skills/update-software/scripts/update-software-pr.sh herdr-core 0.1.18
+./.codex/skills/update-software/scripts/update-software-pr.sh stripe 1.55.20
 ```
 
 The runner enforces the required behavior:

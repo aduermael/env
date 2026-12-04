@@ -23,7 +23,7 @@ usage() {
     cat <<'EOF'
 Usage: update-software-pr.sh PACKAGE [latest|VERSION|TAG]
 
-PACKAGE is one of: grok, codex, cursor, gcloud-cli, kubectl, dagger, claude, terraform, playwright, gh, herdr, herdr-core
+PACKAGE is one of: grok, codex, cursor, gcloud-cli, kubectl, dagger, claude, terraform, playwright, gh, herdr, herdr-core, stripe
 
 Runs that package's ./scripts/update-*.sh from a fresh origin/main worktree.
 If dev.Dockerfile changes, creates a branch, pushes it, and opens a PR.
@@ -104,9 +104,15 @@ configure_package() {
             display_name="herdr-core"
             checksum_blurb="update amd64 and arm64 checksums for the new herdr-core release"
             ;;
+        stripe)
+            updater_rel="scripts/update-stripe.sh"
+            version_arg="STRIPE_CLI_VERSION"
+            display_name="Stripe CLI"
+            checksum_blurb="update amd64 and arm64 checksums for the new Stripe CLI release"
+            ;;
         *)
             usage >&2
-            die "unknown package: $1 (expected grok, codex, cursor, gcloud-cli, kubectl, dagger, claude, terraform, playwright, gh, herdr, or herdr-core)"
+            die "unknown package: $1 (expected grok, codex, cursor, gcloud-cli, kubectl, dagger, claude, terraform, playwright, gh, herdr, herdr-core, or stripe)"
             ;;
     esac
     package="$1"
