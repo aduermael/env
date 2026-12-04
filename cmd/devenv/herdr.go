@@ -878,18 +878,26 @@ func up(ctx context.Context, cfg config, stdout, stderr io.Writer) error {
 		}
 	}
 
-	home, err := os.UserHomeDir()
-	if err != nil {
-		home = ""
+	login, register := sessionPlan(cfg, rec.ID)
+	if register {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			home = ""
+		}
+		herdrBin, _ := exec.LookPath("herdr")
+		hcBin, _ := lookupHC(exec.LookPath, home)
+		registerHerdrMachines(ctx, cfg, rec.ID, herdrBin, hcBin, stdout, stderr)
 	}
-	herdrBin, _ := exec.LookPath("herdr")
-	hcBin, _ := lookupHC(exec.LookPath, home)
-	registerHerdrMachines(ctx, cfg, rec.ID, herdrBin, hcBin, stdout, stderr)
 	status(cfg, stdout, "✅ Environment ready: %s (%s)", containerName(rec.ID), wt.CheckoutPath)
 	if cfg.PublicTunnel != nil {
 		fmt.Fprintf(stdout, "Public app: https://%s\nFiles: https://%s\n", cfg.PublicTunnel.appHost(), cfg.PublicTunnel.filesHost())
 	}
-	return nil
+	if register {
+		return nil
+	}
+	// The login client is not docker exec or docker attach, and returning
+	// leaves the container in place so another SSH session can connect.
+	return runSSHLogin(ctx, login)
 }
 
 // ensureWorkspaceContainer runs the create-or-attach decision under the

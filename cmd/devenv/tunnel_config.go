@@ -127,12 +127,23 @@ func validateTunnelPaths(cfg config, wt *worktree, settings *tunnelSettings) err
 }
 
 func validateProtectedRoots(protected, roots []string) error {
+	canonicalProtected := make([]string, 0, len(protected))
+	for _, secret := range protected {
+		if secret == "" {
+			continue
+		}
+		secret, err := canonicalFuturePath(secret)
+		if err != nil {
+			return err
+		}
+		canonicalProtected = append(canonicalProtected, secret)
+	}
 	for _, root := range roots {
 		root, err := canonicalFuturePath(root)
 		if err != nil {
 			return err
 		}
-		for _, secret := range protected {
+		for _, secret := range canonicalProtected {
 			if pathsOverlap(root, secret) {
 				return fmt.Errorf("host tunnel state and credentials must be outside workspace mounts: %s overlaps %s", secret, root)
 			}

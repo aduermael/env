@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net"
@@ -9,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Fixtures. Each helper returns symlink-resolved paths so expectations match
@@ -601,7 +603,11 @@ func TestWorkspaceRunArgs(t *testing.T) {
 
 func TestZshrcDevFunctionCallsDevenv(t *testing.T) {
 	block := zshrcBlock(config{Root: "/Users/me/.devenv", Image: "local-dev:latest", ProxyImage: "p", ProxyContainer: "c", ProxyPort: "23750"})
-	for _, want := range []string{`command devenv "$cmd" "$@"`, "usage: dev [up] [flags] | dev down [flags]"} {
+	for _, want := range []string{
+		`command devenv "$cmd" "$@"`,
+		"usage: dev [up] [--herdr] [flags] | dev down [flags] | dev list | dev attach <name>",
+		"up|down|list|attach",
+	} {
 		if !strings.Contains(block, want) {
 			t.Fatalf("zshrc block missing %q:\n%s", want, block)
 		}
@@ -652,6 +658,11 @@ func TestZshrcDevFunctionDispatch(t *testing.T) {
 		{"--tunnel=false", "devenv\nup\n--tunnel=false", 0},
 		{"--quiet", "devenv\nup\n--quiet", 0},
 		{"up --quiet", "devenv\nup\n--quiet", 0},
+		{"--herdr", "devenv\nup\n--herdr", 0},
+		{"up --herdr", "devenv\nup\n--herdr", 0},
+		{"list", "devenv\nlist", 0},
+		{"attach env-root-a1b2c3", "devenv\nattach\nenv-root-a1b2c3", 0},
+		{"attach", "devenv\nattach", 0},
 		{"down --quiet", "devenv\ndown\n--quiet", 0},
 		{"up --image 'local dev'", "devenv\nup\n--image\nlocal dev", 0},
 		{"down", "devenv\ndown", 0},
@@ -660,6 +671,7 @@ func TestZshrcDevFunctionDispatch(t *testing.T) {
 		{"down --root /tmp/devenv", "devenv\ndown\n--root\n/tmp/devenv", 0},
 		{"run", "", 2},
 		{"setup", "", 2},
+		{"stop", "", 2},
 		{"'down --all'", "", 2},
 	}
 	for _, tc := range cases {
@@ -748,6 +760,224 @@ func TestHerdrMachineRegisteredMatchesTargetNotLabel(t *testing.T) {
 	want := []string{"machine", "add", "devenv-env-root-a1b2c3", "--label", "env-root-a1b2c3", "--remote-session", "default"}
 	if got := herdrMachineAddArgs("env-root-a1b2c3"); strings.Join(got, " ") != strings.Join(want, " ") {
 		t.Fatalf("machine add args = %v", got)
+	}
+}
+
+func TestParseUpHerdr(t *testing.T) {
+	cfg, err := parseUpFlags(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Herdr {
+		t.Fatal("Herdr defaults to false")
+	}
+	cfg, err = parseUpFlags([]string{"--herdr", "--quiet", "--tunnel"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.Herdr || !cfg.Quiet || !cfg.Tunnel || !cfg.TunnelSet {
+		t.Fatalf("Herdr=%v Quiet=%v Tunnel=%v TunnelSet=%v", cfg.Herdr, cfg.Quiet, cfg.Tunnel, cfg.TunnelSet)
+	}
+	cfg, err = parseUpFlags([]string{"--herdr=false"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Herdr {
+		t.Fatal("--herdr=false should leave Herdr unset")
+	}
+}
+
+func TestUsageMentionsListAttachHerdr(t *testing.T) {
+	var b strings.Builder
+	printUsage(&b)
+	text := b.String()
+	for _, want := range []string{"list", "attach", "--herdr"} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("usage missing %q:\n%s", want, text)
+		}
+	}
+}
+
+func TestSessionPlanSSHVersusHerdr(t *testing.T) {
+	cfg := config{UserSSHDir: "/Users/me/.ssh"}
+	login, register := sessionPlan(cfg, "env-root-a1b2c3")
+	if register {
+		t.Fatal("default up registers Herdr")
+	}
+	want := []string{"ssh", "-F", "/Users/me/.ssh/config", "devenv-env-root-a1b2c3"}
+	if strings.Join(login, " ") != strings.Join(want, " ") {
+		t.Fatalf("login argv = %q, want %q", login, want)
+	}
+	for _, bad := range []string{"docker", "exec", "attach", "machine", "rm", "true"} {
+		if strings.Contains(strings.Join(login, " "), bad) {
+			t.Fatalf("login argv contains %q: %q", bad, login)
+		}
+	}
+	if got := sshLoginArgs(cfg, "env-root-a1b2c3"); strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Fatalf("sshLoginArgs = %q", got)
+	}
+
+	login, register = sessionPlan(config{Herdr: true, UserSSHDir: cfg.UserSSHDir}, "env-root-a1b2c3")
+	if !register || login != nil {
+		t.Fatalf("herdr plan register=%v login=%q", register, login)
+	}
+}
+
+func TestFormatEnvListRunningAndStopped(t *testing.T) {
+	now := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
+	started := now.Add(-2*time.Hour - 5*time.Minute)
+	envs := mergeListedEnvs(
+		[]worktreeRecord{
+			{ID: "env-root-a1b2c3"},
+			{ID: "env-feature-c4d5e6"},
+		},
+		[]workspaceSnapshot{
+			{MachineID: "env-root-a1b2c3", Running: true, StartedAt: started},
+			// Stopped container still has a start time. It must not become a duration.
+			{MachineID: "env-feature-c4d5e6", Running: false, StartedAt: started},
+			// No registry row, so attach cannot open it and list must omit it.
+			{MachineID: "env-other-ffffff", Running: true, StartedAt: started.Add(-24 * time.Hour)},
+		},
+	)
+	out := formatEnvList(envs, now)
+	for _, want := range []string{
+		"env-root-a1b2c3",
+		"env-feature-c4d5e6",
+		"2h 5m",
+		"not running",
+		"devenv attach env-root-a1b2c3",
+		"devenv attach env-feature-c4d5e6",
+	} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("list missing %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "env-other-ffffff") {
+		t.Fatalf("list includes a container attach cannot open:\n%s", out)
+	}
+	if strings.Contains(out, "ssh ") {
+		t.Fatalf("list prints an ssh command:\n%s", out)
+	}
+	feature := ""
+	for _, line := range strings.Split(out, "\n") {
+		if strings.HasPrefix(line, "env-feature-c4d5e6") {
+			feature = line
+		}
+	}
+	if feature == "" || strings.Contains(feature, "2h 5m") || !strings.Contains(feature, "not running") {
+		t.Fatalf("stopped line = %q\n%s", feature, out)
+	}
+	if strings.Count(out, "env-root-a1b2c3") != 2 {
+		t.Fatalf("running name should appear once plus in the hint:\n%s", out)
+	}
+}
+
+func TestResolveAttachName(t *testing.T) {
+	reg := &registry{Worktrees: map[string]*worktreeRecord{
+		"/repo/.git": {ID: "env-root-a1b2c3", Port: 43100},
+	}}
+	id, err := resolveAttachName(reg, "env-root-a1b2c3")
+	if err != nil || id != "env-root-a1b2c3" {
+		t.Fatalf("id=%q err=%v", id, err)
+	}
+	_, err = resolveAttachName(reg, "devenv-env-root-a1b2c3")
+	if err == nil || !strings.Contains(err.Error(), "devenv-env-root-a1b2c3") {
+		t.Fatalf("alias should be unknown, err=%v", err)
+	}
+	_, err = resolveAttachName(reg, "missing")
+	if err == nil || !strings.Contains(err.Error(), "missing") {
+		t.Fatalf("err=%v", err)
+	}
+	if _, err := resolveAttachName(reg, "  "); err == nil {
+		t.Fatal("blank name should fail")
+	}
+}
+
+func TestAttachRunsSSHForKnownName(t *testing.T) {
+	root := t.TempDir()
+	bin := t.TempDir()
+	sshDir := t.TempDir()
+	logPath := filepath.Join(root, "ssh-args")
+	stub := "#!/bin/sh\nprintf '%s\\n' \"$@\" > " + logPath + "\nexit 0\n"
+	if err := os.WriteFile(filepath.Join(bin, "ssh"), []byte(stub), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cfg := config{
+		Root:           root,
+		UserSSHDir:     sshDir,
+		Image:          "local-dev:latest",
+		ProxyImage:     "p",
+		ProxyContainer: "c",
+		ProxyPort:      "23750",
+		ContainerUser:  "dev",
+	}
+	reg := &registry{
+		Version: registryVersion,
+		Worktrees: map[string]*worktreeRecord{
+			"/repo/.git": {ID: "env-root-a1b2c3", Port: 43100, WorktreePath: "/repo", GitCommonDir: "/repo/.git"},
+		},
+	}
+	if err := saveRegistry(registryPath(cfg), reg); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	if err := attach(context.Background(), cfg, "env-root-a1b2c3"); err != nil {
+		t.Fatal(err)
+	}
+	logged, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := strings.TrimSpace(string(logged))
+	want := strings.Join([]string{"-F", filepath.Join(sshDir, "config"), "devenv-env-root-a1b2c3"}, "\n")
+	if got != want {
+		t.Fatalf("ssh args =\n%s\nwant\n%s", got, want)
+	}
+	if strings.Contains(got, "docker") || strings.Contains(got, "true") {
+		t.Fatalf("ssh args include a remote command or docker:\n%s", got)
+	}
+
+	err = attach(context.Background(), cfg, "no-such-env")
+	if err == nil || !strings.Contains(err.Error(), "no-such-env") {
+		t.Fatalf("unknown attach err=%v", err)
+	}
+	code, silent := exitCode(err)
+	if silent || code != 1 {
+		t.Fatalf("unknown name should be a normal error, code=%d silent=%v", code, silent)
+	}
+}
+
+func TestAttachPropagatesSSHStatus(t *testing.T) {
+	root := t.TempDir()
+	bin := t.TempDir()
+	stub := "#!/bin/sh\nexit 17\n"
+	if err := os.WriteFile(filepath.Join(bin, "ssh"), []byte(stub), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cfg := config{
+		Root:           root,
+		UserSSHDir:     t.TempDir(),
+		Image:          "local-dev:latest",
+		ProxyImage:     "p",
+		ProxyContainer: "c",
+		ProxyPort:      "23750",
+	}
+	reg := &registry{
+		Version: registryVersion,
+		Worktrees: map[string]*worktreeRecord{
+			"/repo/.git": {ID: "env-root-a1b2c3", Port: 43100},
+		},
+	}
+	if err := saveRegistry(registryPath(cfg), reg); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	err := attach(context.Background(), cfg, "env-root-a1b2c3")
+	code, silent := exitCode(err)
+	if !silent || code != 17 {
+		t.Fatalf("code=%d silent=%v err=%v", code, silent, err)
 	}
 }
 

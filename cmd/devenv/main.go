@@ -54,9 +54,11 @@ type config struct {
 	DeleteData    bool
 	// All removes every managed container for this root. Without it, down
 	// removes only the current worktree's container.
-	All          bool
-	Tunnel       bool
-	TunnelSet    bool
+	All       bool
+	Tunnel    bool
+	TunnelSet bool
+	// Herdr registers the workspace with Herdr clients instead of opening an SSH login.
+	Herdr        bool
 	PublicTunnel *tunnelState
 	// DaggerVersion is the Dagger CLI release in Image, read from the image
 	// by setup and up. The shared Dagger engine runs the same release.
@@ -82,8 +84,9 @@ type containerInspect struct {
 		} `json:"Networks"`
 	} `json:"NetworkSettings"`
 	State struct {
-		Running bool `json:"Running"`
-		Health  *struct {
+		Running   bool   `json:"Running"`
+		StartedAt string `json:"StartedAt"`
+		Health    *struct {
 			Status string `json:"Status"`
 		} `json:"Health"`
 	} `json:"State"`
@@ -91,10 +94,15 @@ type containerInspect struct {
 
 func main() {
 	ctx := context.Background()
-	if err := run(ctx, os.Args[1:], os.Stdout, os.Stderr); err != nil {
-		fmt.Fprintf(os.Stderr, "error: %v\n", err)
-		os.Exit(1)
+	err := run(ctx, os.Args[1:], os.Stdout, os.Stderr)
+	if err == nil {
+		return
 	}
+	code, silent := exitCode(err)
+	if !silent {
+		fmt.Fprintf(os.Stderr, "error: %v\n", err)
+	}
+	os.Exit(code)
 }
 
 func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
@@ -132,6 +140,26 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 			return err
 		}
 		return up(ctx, cfg, stdout, stderr)
+	case "list":
+		cfg, err := parseListFlags(args)
+		if err != nil {
+			if errors.Is(err, flag.ErrHelp) {
+				printUsage(stdout)
+				return nil
+			}
+			return err
+		}
+		return listEnvs(ctx, cfg, stdout)
+	case "attach":
+		cfg, name, err := parseAttachFlags(args)
+		if err != nil {
+			if errors.Is(err, flag.ErrHelp) {
+				printUsage(stdout)
+				return nil
+			}
+			return err
+		}
+		return attach(ctx, cfg, name)
 	case "stop":
 		cfg, err := parseStopFlags(args)
 		if err != nil {
@@ -231,6 +259,7 @@ func parseUpFlags(args []string) (config, error) {
 	fs.StringVar(&cfg.ProxyPort, "proxy-port", cfg.ProxyPort, "localhost port for the safe Docker socket proxy")
 	fs.BoolVar(&cfg.Quiet, "quiet", false, "reduce status output")
 	fs.BoolVar(&cfg.Tunnel, "tunnel", false, "enable public tunnel; --tunnel=false suspends the existing allocation")
+	fs.BoolVar(&cfg.Herdr, "herdr", false, "register the container with Herdr instead of opening an SSH login")
 	if err := fs.Parse(args); err != nil {
 		return config{}, err
 	}
@@ -243,6 +272,52 @@ func parseUpFlags(args []string) (config, error) {
 		}
 	})
 	return normalizeConfig(cfg)
+}
+
+func parseListFlags(args []string) (config, error) {
+	cfg, err := baseConfig()
+	if err != nil {
+		return config{}, err
+	}
+
+	fs := flag.NewFlagSet("list", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	fs.StringVar(&cfg.Root, "root", cfg.Root, "devenv state directory")
+	fs.BoolVar(&cfg.Quiet, "quiet", false, "reduce status output")
+	if err := fs.Parse(args); err != nil {
+		return config{}, err
+	}
+	if fs.NArg() != 0 {
+		return config{}, fmt.Errorf("list does not accept positional arguments: %s", strings.Join(fs.Args(), " "))
+	}
+	return normalizeConfig(cfg)
+}
+
+func parseAttachFlags(args []string) (config, string, error) {
+	cfg, err := baseConfig()
+	if err != nil {
+		return config{}, "", err
+	}
+
+	fs := flag.NewFlagSet("attach", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	fs.StringVar(&cfg.Root, "root", cfg.Root, "devenv state directory")
+	fs.BoolVar(&cfg.Quiet, "quiet", false, "reduce status output")
+	if err := fs.Parse(args); err != nil {
+		return config{}, "", err
+	}
+	if fs.NArg() > 1 {
+		return config{}, "", fmt.Errorf("attach accepts one environment name, got: %s", strings.Join(fs.Args(), " "))
+	}
+	name := ""
+	if fs.NArg() == 1 {
+		name = fs.Arg(0)
+	}
+	cfg, err = normalizeConfig(cfg)
+	if err != nil {
+		return config{}, "", err
+	}
+	return cfg, name, nil
 }
 
 func parseStopFlags(args []string) (config, error) {
@@ -1204,9 +1279,9 @@ dev() {
   if [ $# -gt 0 ]; then
     case "$1" in
       -*) ;;
-      up|down) cmd=$1; shift ;;
+      up|down|list|attach) cmd=$1; shift ;;
       *)
-        echo "usage: dev [up] [flags] | dev down [flags]" >&2
+        echo "usage: dev [up] [--herdr] [flags] | dev down [flags] | dev list | dev attach <name>" >&2
         return 2
         ;;
     esac
@@ -1377,13 +1452,17 @@ func printUsage(w io.Writer) {
 	fmt.Fprintf(w, `Usage:
   %[1]s [setup] [flags]
   %[1]s up [flags]
+  %[1]s list [flags]
+  %[1]s attach <name>
   %[1]s stop [flags]
   %[1]s down [flags]
   %[1]s tunnel configure|status|retire [flags]
 
 Commands:
   setup    Prepare ~/.devenv, build the dev image, start shared Docker caches and the shared Dagger engine, and install zsh functions.
-  up       Start the dev container for the current git worktree and register it as a Herdr machine.
+  up       Start the dev container for the current git worktree and open an SSH login. The container keeps running after the login exits.
+  list     Show managed environments, how long each running one has been up, and the devenv attach command.
+  attach   Open an SSH login to a named environment. The container keeps running after the login exits.
   stop     Remove the dev container for the current git worktree. The Herdr machine and registry row stay.
   down     Remove the dev container for the current git worktree. --all removes every managed container. State in ~/.devenv is kept unless --all --delete-data is set.
 
@@ -1400,6 +1479,7 @@ Setup flags:
   --no-zshrc                 Skip zshrc installation.
 
 Up flags:
+  --herdr                   Register the container with Herdr instead of opening an SSH login.
   --tunnel                  Enable a stable public tunnel for this worktree; --tunnel=false suspends it.
   --image string             Local dev image tag (default %q or DEVENV_IMAGE).
   --root path                State directory (default $HOME/.devenv or DEVENV_HOME).
