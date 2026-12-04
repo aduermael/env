@@ -516,9 +516,9 @@ RUN set -eux; \
     test "$(codex --version)" = "codex-cli ${codex_version}"; \
     test -x /usr/local/bin/codex-code-mode-host
 
-ARG CURSOR_CLI_VERSION=2026.11.17-f532c45
-ARG CURSOR_CLI_SHA256_AMD64=189ed41d8963cd22dcdafbbd62f072cc55ac08374c922dbd04aee525f4018ab6
-ARG CURSOR_CLI_SHA256_ARM64=dff929e5e5ace2ced880290095df5938545267d73fd1d84be669be75dbdc1558
+ARG CURSOR_CLI_VERSION=2026.12.02-8b70b6c
+ARG CURSOR_CLI_SHA256_AMD64=bdc477a892e6547e905cf4b3bbaca5fcd2c5883f60bff15af97eeb7a740d3553
+ARG CURSOR_CLI_SHA256_ARM64=716f0f243dc10201a239497494eafbefeabed5b7ec6d78e72235c2bb20a4d933
 RUN set -eux; \
     image_arch="${TARGETARCH:-$(dpkg --print-architecture)}"; \
     case "${image_arch}" in \
