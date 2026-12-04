@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Fixture test for the unified update-software skill runner.
 # Drives the shipped runner against a local git fixture for grok, codex,
-# cursor, gcloud-cli, kubectl, dagger, claude, terraform, playwright, gh, herdr, and herdr-core: dirty worktree abort, matching updater dispatch,
-# and unchanged-Dockerfile no-update path.
+# cursor, gcloud-cli, kubectl, dagger, claude, terraform, playwright, gh, herdr, herdr-core, and stripe: dirty worktree abort, matching updater dispatch,
+# unchanged-Dockerfile no-update path, and one PR for a multi-package run.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 pr_runner="${repo_root}/.codex/skills/update-software/scripts/update-software-pr.sh"
-packages=(grok codex cursor gcloud-cli kubectl dagger claude terraform playwright gh herdr herdr-core)
+packages=(grok codex cursor gcloud-cli kubectl dagger claude terraform playwright gh herdr herdr-core stripe)
 tmpdir=""
 
 die() {
@@ -28,17 +28,42 @@ require_command() {
 
 write_stub_updater() {
     local dest="$1"
-    local name="$2"
+    local pkg="$2"
+    local version_arg="$3"
     cat > "$dest" <<EOF
 #!/usr/bin/env bash
 set -euo pipefail
 log="\${UPDATE_SOFTWARE_INVOCATION_LOG:?}"
-printf '%s\\n' "${name}" >> "\$log"
+printf '%s\\n' "update-${pkg}.sh" >> "\$log"
 if [[ "\$#" -gt 0 ]]; then
     printf 'args:%s\\n' "\$*" >> "\$log"
 fi
+case ",\${UPDATE_SOFTWARE_MUTATE:-}," in
+    *",${pkg},"*)
+        sed -i 's/^ARG ${version_arg}=.*/ARG ${version_arg}=9.9.9/' dev.Dockerfile
+        ;;
+esac
 EOF
     chmod +x "$dest"
+}
+
+version_arg_for() {
+    case "$1" in
+        grok) printf 'GROK_CLI_VERSION\n' ;;
+        codex) printf 'CODEX_VERSION\n' ;;
+        cursor) printf 'CURSOR_CLI_VERSION\n' ;;
+        gcloud-cli) printf 'GCLOUD_CLI_VERSION\n' ;;
+        kubectl) printf 'KUBECTL_VERSION\n' ;;
+        dagger) printf 'DAGGER_CLI_VERSION\n' ;;
+        claude) printf 'CLAUDE_CODE_VERSION\n' ;;
+        terraform) printf 'TERRAFORM_VERSION\n' ;;
+        playwright) printf 'PLAYWRIGHT_VERSION\n' ;;
+        gh) printf 'GITHUB_CLI_VERSION\n' ;;
+        herdr) printf 'HERDR_VERSION\n' ;;
+        herdr-core) printf 'HERDR_CORE_VERSION\n' ;;
+        stripe) printf 'STRIPE_CLI_VERSION\n' ;;
+        *) die "no version ARG for ${1}" ;;
+    esac
 }
 
 require_command git
@@ -64,8 +89,10 @@ grep -Fq -- '- `herdr`' "$skill_codex" \
     || die "codex skill package list does not name herdr"
 grep -Fq -- '- `herdr-core`' "$skill_codex" \
     || die "codex skill package list does not name herdr-core"
-grep -Fq 'PACKAGE is one of: grok, codex, cursor, gcloud-cli, kubectl, dagger, claude, terraform, playwright, gh, herdr, herdr-core' "$pr_runner" \
-    || die "runner usage text does not name terraform, playwright, gh, herdr, and herdr-core"
+grep -Fq -- '- `stripe`' "$skill_codex" \
+    || die "codex skill package list does not name stripe"
+grep -Fq 'PACKAGE is one of: grok, codex, cursor, gcloud-cli, kubectl, dagger, claude, terraform, playwright, gh, herdr, herdr-core, stripe' "$pr_runner" \
+    || die "runner usage text does not name terraform, playwright, gh, herdr, herdr-core, and stripe"
 grep -Fq 'terraform' "$skill_grok" \
     || die "grok skill description does not name terraform"
 grep -Fq 'playwright' "$skill_grok" \
@@ -76,7 +103,13 @@ grep -Fq 'herdr (`herdr`)' "$skill_grok" \
     || die "grok skill description does not name herdr"
 grep -Fq 'herdr-core (`herdr-core`)' "$skill_grok" \
     || die "grok skill description does not name herdr-core"
-printf 'ok: skill package list names terraform, playwright, gh, herdr, and herdr-core\n'
+grep -Fq 'Stripe CLI (`stripe`)' "$skill_grok" \
+    || die "grok skill description does not name Stripe CLI"
+grep -Fq 'one pull request' "$skill_codex" \
+    || die "codex skill does not require one pull request"
+grep -Fq 'Do not run the runner once per package' "$skill_codex" \
+    || die "codex skill still tells the agent to run the runner once per package"
+printf 'ok: skill package list names terraform, playwright, gh, herdr, herdr-core, and stripe\n'
 
 tmpdir="$(mktemp -d "${TMPDIR:-/tmp}/test-update-software.XXXXXX")"
 fixture="${tmpdir}/repo"
@@ -100,10 +133,11 @@ ARG PLAYWRIGHT_VERSION=0.0.0
 ARG GITHUB_CLI_VERSION=0.0.0
 ARG HERDR_VERSION=0.0.0
 ARG HERDR_CORE_VERSION=0.0.0
+ARG STRIPE_CLI_VERSION=0.0.0
 EOF
 
 for pkg in "${packages[@]}"; do
-    write_stub_updater "${fixture}/scripts/update-${pkg}.sh" "update-${pkg}.sh"
+    write_stub_updater "${fixture}/scripts/update-${pkg}.sh" "$pkg" "$(version_arg_for "$pkg")"
 done
 
 cat > "${bin_dir}/gh" <<'EOF'
@@ -111,6 +145,10 @@ cat > "${bin_dir}/gh" <<'EOF'
 set -euo pipefail
 if [[ -n "${GH_INVOCATION_LOG:-}" ]]; then
     printf '%s\n' "$*" >> "$GH_INVOCATION_LOG"
+fi
+if [[ "${GH_ALLOW_PR_CREATE:-}" == 1 && "${1:-}" == "pr" && "${2:-}" == "create" ]]; then
+    printf 'https://example.test/pull/1\n'
+    exit 0
 fi
 printf 'error: unexpected gh invocation: %s\n' "$*" >&2
 exit 1
@@ -133,12 +171,11 @@ export GH_INVOCATION_LOG="$gh_log"
 export GIT_TERMINAL_PROMPT=0
 
 run_runner() {
-    local pkg="$1"
     local status=0
     local output=""
     set +e
     output="$(
-        cd "$fixture" && bash "$pr_runner" "$pkg" 2>&1
+        cd "$fixture" && bash "$pr_runner" "$@" 2>&1
     )"
     status=$?
     set -e
@@ -201,5 +238,78 @@ printf '%s\n' "$RUNNER_OUTPUT" | grep -Fq 'claude' \
 [[ ! -s "$invocation_log" ]] || die "unknown package invoked an updater: $(cat "$invocation_log")"
 assert_no_commit_or_pr "unknown package"
 printf 'ok: unknown package exits non-zero (%s)\n' "$(printf '%s\n' "$RUNNER_OUTPUT" | grep -F 'unknown package' | head -n 1)"
+
+: > "$invocation_log"
+rm -f "$gh_log"
+run_runner grok codex
+[[ "$RUNNER_STATUS" -eq 0 ]] || die "batch no-update exited ${RUNNER_STATUS}: ${RUNNER_OUTPUT}"
+printf '%s\n' "$RUNNER_OUTPUT" | grep -Fq 'no update detected: dev.Dockerfile is unchanged' \
+    || die "batch no-update missing unchanged message: ${RUNNER_OUTPUT}"
+[[ "$(cat "$invocation_log")" == $'update-grok.sh\nupdate-codex.sh' ]] \
+    || die "batch no-update invocations: $(cat "$invocation_log")"
+assert_no_commit_or_pr "batch no-update"
+printf 'ok: batch with no pin changes opens no PR\n'
+
+: > "$invocation_log"
+rm -f "$gh_log"
+run_runner grok 9.9.9
+[[ "$RUNNER_STATUS" -eq 0 ]] || die "legacy version arg exited ${RUNNER_STATUS}: ${RUNNER_OUTPUT}"
+[[ "$(cat "$invocation_log")" == $'update-grok.sh\nargs:9.9.9' ]] \
+    || die "legacy version arg invocations: $(cat "$invocation_log")"
+assert_no_commit_or_pr "legacy version arg"
+printf 'ok: PACKAGE VERSION passes the release to one updater\n'
+
+: > "$invocation_log"
+rm -f "$gh_log"
+run_runner grok@9.9.9 codex@rust-v0.1.0
+[[ "$RUNNER_STATUS" -eq 0 ]] || die "package@version exited ${RUNNER_STATUS}: ${RUNNER_OUTPUT}"
+[[ "$(cat "$invocation_log")" == $'update-grok.sh\nargs:9.9.9\nupdate-codex.sh\nargs:rust-v0.1.0' ]] \
+    || die "package@version invocations: $(cat "$invocation_log")"
+assert_no_commit_or_pr "package@version"
+printf 'ok: PACKAGE@VERSION passes each release in one invocation\n'
+
+: > "$invocation_log"
+rm -f "$gh_log"
+run_runner grok grok
+[[ "$RUNNER_STATUS" -ne 0 ]] || die "duplicate package exited 0: ${RUNNER_OUTPUT}"
+printf '%s\n' "$RUNNER_OUTPUT" | grep -Fq 'duplicate package: grok' \
+    || die "duplicate package output: ${RUNNER_OUTPUT}"
+[[ ! -s "$invocation_log" ]] || die "duplicate package invoked an updater: $(cat "$invocation_log")"
+assert_no_commit_or_pr "duplicate package"
+printf 'ok: duplicate package exits non-zero\n'
+
+: > "$invocation_log"
+rm -f "$gh_log"
+export UPDATE_SOFTWARE_MUTATE=grok,codex
+export GH_ALLOW_PR_CREATE=1
+run_runner grok codex stripe
+unset UPDATE_SOFTWARE_MUTATE GH_ALLOW_PR_CREATE
+[[ "$RUNNER_STATUS" -eq 0 ]] || die "batch update exited ${RUNNER_STATUS}: ${RUNNER_OUTPUT}"
+printf '%s\n' "$RUNNER_OUTPUT" | grep -Fq 'no update detected: stripe' \
+    || die "batch update did not report unchanged stripe: ${RUNNER_OUTPUT}"
+[[ "$(printf '%s\n' "$RUNNER_OUTPUT" | grep -c '^branch: ')" -eq 1 ]] \
+    || die "batch update branch lines: ${RUNNER_OUTPUT}"
+[[ "$(printf '%s\n' "$RUNNER_OUTPUT" | grep -c '^commit: ')" -eq 1 ]] \
+    || die "batch update commit lines: ${RUNNER_OUTPUT}"
+[[ "$(printf '%s\n' "$RUNNER_OUTPUT" | grep -c '^pr: ')" -eq 1 ]] \
+    || die "batch update pr lines: ${RUNNER_OUTPUT}"
+printf '%s\n' "$RUNNER_OUTPUT" | grep -Fq 'pr: https://example.test/pull/1' \
+    || die "batch update pr url: ${RUNNER_OUTPUT}"
+[[ "$(grep -c 'pr create' "$gh_log")" -eq 1 ]] \
+    || die "batch update invoked gh more than once: $(cat "$gh_log")"
+batch_branch="$(printf '%s\n' "$RUNNER_OUTPUT" | sed -n 's/^branch: //p')"
+[[ "$batch_branch" == update-software ]] || die "batch branch: ${batch_branch}"
+[[ "$(git -C "$origin" rev-list --count "main..${batch_branch}")" -eq 1 ]] \
+    || die "batch branch does not have one commit"
+[[ "$(git -C "$origin" log -1 --format=%s "$batch_branch")" == "Update dev image software pins" ]] \
+    || die "batch commit subject: $(git -C "$origin" log -1 --format=%s "$batch_branch")"
+batch_df="$(git -C "$origin" show "${batch_branch}:dev.Dockerfile")"
+printf '%s\n' "$batch_df" | grep -Fq 'ARG GROK_CLI_VERSION=9.9.9' \
+    || die "batch commit missing grok pin"
+printf '%s\n' "$batch_df" | grep -Fq 'ARG CODEX_VERSION=9.9.9' \
+    || die "batch commit missing codex pin"
+printf '%s\n' "$batch_df" | grep -Fq 'ARG STRIPE_CLI_VERSION=0.0.0' \
+    || die "batch commit changed unchanged stripe pin"
+printf 'ok: several package updates open one PR\n'
 
 printf 'ALL CHECKS PASSED\n'

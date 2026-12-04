@@ -711,6 +711,35 @@ RUN set -eux; \
     printf '%s\n' "${herdr_core_ver_out}"; \
     printf '%s\n' "${herdr_core_ver_out}" | grep -Fx "hc ${HERDR_CORE_VERSION}"
 
+# Stripe CLI is pinned to a concrete stable release. Keep this layer after
+# herdr-core so version bumps only rebuild this install and the cheap final
+# setup. The GitHub release publishes one static binary at the root of
+# stripe_<version>_linux_x86_64.tar.gz and stripe_<version>_linux_arm64.tar.gz.
+ARG STRIPE_CLI_VERSION=1.55.20
+ARG STRIPE_CLI_SHA256_AMD64=fe1354dc912bbed29c2ec0dd8e30f20d1346bce90ad51d08052603680cf0dd1f
+ARG STRIPE_CLI_SHA256_ARM64=52641505347d34c18aa0c08e3cf9166abe30d398a3dc9109ec4cfbc6f51ee38e
+RUN set -eux; \
+    image_arch="${TARGETARCH:-$(dpkg --print-architecture)}"; \
+    case "${image_arch}" in \
+        amd64|x86_64) stripe_arch="x86_64"; stripe_sha256="${STRIPE_CLI_SHA256_AMD64}" ;; \
+        arm64|aarch64) stripe_arch="arm64"; stripe_sha256="${STRIPE_CLI_SHA256_ARM64}" ;; \
+        *) echo "Unsupported image architecture for Stripe CLI: ${image_arch}" >&2; exit 1 ;; \
+    esac; \
+    stripe_file="stripe_${STRIPE_CLI_VERSION}_linux_${stripe_arch}.tar.gz"; \
+    curl -fsSL "https://github.com/stripe/stripe-cli/releases/download/v${STRIPE_CLI_VERSION}/${stripe_file}" -o "/tmp/${stripe_file}"; \
+    echo "${stripe_sha256}  /tmp/${stripe_file}" | sha256sum -c -; \
+    mkdir -p /tmp/stripe-cli; \
+    tar -xzf "/tmp/${stripe_file}" -C /tmp/stripe-cli stripe; \
+    install -m 0755 /tmp/stripe-cli/stripe /usr/local/bin/stripe; \
+    rm -rf /tmp/stripe-cli "/tmp/${stripe_file}"; \
+    test -x /usr/local/bin/stripe; \
+    hash -r; \
+    test "$(command -v stripe)" = "/usr/local/bin/stripe"; \
+    stripe_ver_out="$(HOME=/tmp/stripe-cli-home STRIPE_NO_UPDATE_CHECK=1 stripe version)"; \
+    rm -rf /tmp/stripe-cli-home; \
+    printf '%s\n' "${stripe_ver_out}"; \
+    printf '%s\n' "${stripe_ver_out}" | grep -Fx "stripe version ${STRIPE_CLI_VERSION}"
+
 # devenv runs each container as a Herdr machine: sshd is the main process
 # and tini is PID 1 in front of the entrypoint. The host keys the package
 # generates at build time are deleted; dev-entrypoint installs the per-user
