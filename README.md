@@ -322,7 +322,10 @@ environment shows how long its container has been up. A stopped one is
 `not running`. Each line includes `devenv attach <name>`.
 
 `devenv attach <name>` opens the same SSH login as `devenv up` for that
-environment. It does not create or remove the container. An unknown name
+environment. Both start the shell in `/workspace` for the main checkout or
+`/workspace/worktrees/<name>` for a linked worktree, regardless of the host
+directory you attach from. The main checkout remains mounted at `/workspace`.
+It does not create or remove the container. An unknown name
 fails and names that name.
 
 `devenv stop` and `devenv down` remove the current worktree's container and

@@ -800,24 +800,24 @@ func TestUsageMentionsListAttachHerdr(t *testing.T) {
 
 func TestSessionPlanSSHVersusHerdr(t *testing.T) {
 	cfg := config{UserSSHDir: "/Users/me/.ssh"}
-	login, register := sessionPlan(cfg, "env-root-a1b2c3")
+	login, register := sessionPlan(cfg, worktreeRecord{ID: "env-root-a1b2c3"})
 	if register {
 		t.Fatal("default up registers Herdr")
 	}
-	want := []string{"ssh", "-F", "/Users/me/.ssh/config", "devenv-env-root-a1b2c3"}
+	want := []string{"ssh", "-t", "-F", "/Users/me/.ssh/config", "devenv-env-root-a1b2c3", `cd -- "/workspace" && exec "${SHELL:-/bin/bash}" -l`}
 	if strings.Join(login, " ") != strings.Join(want, " ") {
 		t.Fatalf("login argv = %q, want %q", login, want)
 	}
-	for _, bad := range []string{"docker", "exec", "attach", "machine", "rm", "true"} {
+	for _, bad := range []string{"docker", "attach", "machine", "rm", "true"} {
 		if strings.Contains(strings.Join(login, " "), bad) {
 			t.Fatalf("login argv contains %q: %q", bad, login)
 		}
 	}
-	if got := sshLoginArgs(cfg, "env-root-a1b2c3"); strings.Join(got, " ") != strings.Join(want, " ") {
+	if got := sshLoginArgs(cfg, worktreeRecord{ID: "env-root-a1b2c3"}); strings.Join(got, " ") != strings.Join(want, " ") {
 		t.Fatalf("sshLoginArgs = %q", got)
 	}
 
-	login, register = sessionPlan(config{Herdr: true, UserSSHDir: cfg.UserSSHDir}, "env-root-a1b2c3")
+	login, register = sessionPlan(config{Herdr: true, UserSSHDir: cfg.UserSSHDir}, worktreeRecord{ID: "env-root-a1b2c3"})
 	if !register || login != nil {
 		t.Fatalf("herdr plan register=%v login=%q", register, login)
 	}
@@ -876,9 +876,9 @@ func TestResolveAttachName(t *testing.T) {
 	reg := &registry{Worktrees: map[string]*worktreeRecord{
 		"/repo/.git": {ID: "env-root-a1b2c3", Port: 43100},
 	}}
-	id, err := resolveAttachName(reg, "env-root-a1b2c3")
-	if err != nil || id != "env-root-a1b2c3" {
-		t.Fatalf("id=%q err=%v", id, err)
+	rec, err := resolveAttachName(reg, "env-root-a1b2c3")
+	if err != nil || rec.ID != "env-root-a1b2c3" {
+		t.Fatalf("record=%+v err=%v", rec, err)
 	}
 	_, err = resolveAttachName(reg, "devenv-env-root-a1b2c3")
 	if err == nil || !strings.Contains(err.Error(), "devenv-env-root-a1b2c3") {
@@ -914,7 +914,8 @@ func TestAttachRunsSSHForKnownName(t *testing.T) {
 	reg := &registry{
 		Version: registryVersion,
 		Worktrees: map[string]*worktreeRecord{
-			"/repo/.git": {ID: "env-root-a1b2c3", Port: 43100, WorktreePath: "/repo", GitCommonDir: "/repo/.git"},
+			"/repo/.git":                    {ID: "env-root-a1b2c3", Port: 43100, WorktreePath: "/repo", GitCommonDir: "/repo/.git"},
+			"/repo/.git/worktrees/feature1": {ID: "env-feature-c4d5e6", Port: 43101, WorktreePath: "/repo/worktrees/feature", GitCommonDir: "/repo/.git"},
 		},
 	}
 	if err := saveRegistry(registryPath(cfg), reg); err != nil {
@@ -922,23 +923,35 @@ func TestAttachRunsSSHForKnownName(t *testing.T) {
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 
-	if err := attach(context.Background(), cfg, "env-root-a1b2c3"); err != nil {
-		t.Fatal(err)
-	}
-	logged, err := os.ReadFile(logPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := strings.TrimSpace(string(logged))
-	want := strings.Join([]string{"-F", filepath.Join(sshDir, "config"), "devenv-env-root-a1b2c3"}, "\n")
-	if got != want {
-		t.Fatalf("ssh args =\n%s\nwant\n%s", got, want)
-	}
-	if strings.Contains(got, "docker") || strings.Contains(got, "true") {
-		t.Fatalf("ssh args include a remote command or docker:\n%s", got)
+	for _, tc := range []struct{ name, dir string }{
+		{"env-root-a1b2c3", "/workspace"},
+		{"env-feature-c4d5e6", "/workspace/worktrees/feature"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := attach(context.Background(), cfg, tc.name); err != nil {
+				t.Fatal(err)
+			}
+			logged, err := os.ReadFile(logPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := strings.TrimSpace(string(logged))
+			want := strings.Join([]string{"-t", "-F", filepath.Join(sshDir, "config"), "devenv-" + tc.name, `cd -- "` + tc.dir + `" && exec "${SHELL:-/bin/bash}" -l`}, "\n")
+			if got != want {
+				t.Fatalf("ssh args =\n%s\nwant\n%s", got, want)
+			}
+			rec, err := resolveAttachName(reg, tc.name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			login, register := sessionPlan(cfg, rec)
+			if register || strings.Join(login[1:], "\n") != got {
+				t.Fatalf("up and attach differ: up=%q attach=%q register=%v", login, got, register)
+			}
+		})
 	}
 
-	err = attach(context.Background(), cfg, "no-such-env")
+	err := attach(context.Background(), cfg, "no-such-env")
 	if err == nil || !strings.Contains(err.Error(), "no-such-env") {
 		t.Fatalf("unknown attach err=%v", err)
 	}

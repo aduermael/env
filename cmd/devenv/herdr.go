@@ -893,7 +893,7 @@ func startWorkspace(ctx context.Context, cfg config, stdout, stderr io.Writer) (
 		}
 	}
 
-	login, register = sessionPlan(cfg, rec.ID)
+	login, register = sessionPlan(cfg, rec)
 	if register {
 		home, homeErr := os.UserHomeDir()
 		if homeErr != nil {

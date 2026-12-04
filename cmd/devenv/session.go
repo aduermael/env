@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -31,19 +32,28 @@ func exitCode(err error) (code int, silent bool) {
 }
 
 // sshLoginArgs is the interactive login used by default up and by attach.
-// It is the managed alias through the same ssh config as the ready check,
-// with no remote command and no BatchMode, so another login is a second client.
-func sshLoginArgs(cfg config, id string) []string {
-	return []string{"ssh", "-F", userSSHConfigPath(cfg), containerName(id)}
+// Use the recorded checkout, so attach works from any host directory and with
+// existing containers. A remote command needs an explicit PTY for the shell.
+func sshLoginArgs(cfg config, rec worktreeRecord) []string {
+	dir := containerWorkspace
+	if rec.WorktreePath != "" && rec.WorktreePath != filepath.Dir(rec.GitCommonDir) {
+		// resolveWorktree only accepts linked checkouts at <repo>/worktrees/<name>.
+		dir = (worktree{Name: filepath.Base(rec.WorktreePath)}).PaneDir()
+	}
+	return []string{"ssh", "-t", "-F", userSSHConfigPath(cfg), containerName(rec.ID), sshLoginCommand(dir)}
+}
+
+func sshLoginCommand(dir string) string {
+	return `cd -- "` + shellDoubleQuoteContent(dir) + `" && exec "${SHELL:-/bin/bash}" -l`
 }
 
 // sessionPlan is what up does once the container is ready.
 // Herdr registers and does not log in. Otherwise the only command is the SSH login.
-func sessionPlan(cfg config, id string) (login []string, register bool) {
+func sessionPlan(cfg config, rec worktreeRecord) (login []string, register bool) {
 	if cfg.Herdr {
 		return nil, true
 	}
-	return sshLoginArgs(cfg, id), false
+	return sshLoginArgs(cfg, rec), false
 }
 
 // runSSHLogin runs a login argv on the user's terminal and returns the
@@ -232,21 +242,21 @@ func listEnvs(ctx context.Context, cfg config, stdout io.Writer) error {
 	return err
 }
 
-// resolveAttachName maps a list name to the registry machine id.
+// resolveAttachName maps a list name to its recorded environment.
 // The container alias is not a name. An unknown name is named in the error.
-func resolveAttachName(reg *registry, name string) (string, error) {
+func resolveAttachName(reg *registry, name string) (worktreeRecord, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
-		return "", errors.New("attach requires an environment name")
+		return worktreeRecord{}, errors.New("attach requires an environment name")
 	}
 	if reg != nil {
 		for _, rec := range reg.Worktrees {
 			if rec != nil && rec.ID == name {
-				return rec.ID, nil
+				return *rec, nil
 			}
 		}
 	}
-	return "", fmt.Errorf("unknown environment %q", name)
+	return worktreeRecord{}, fmt.Errorf("unknown environment %q", name)
 }
 
 // attach opens an SSH login to a named environment. It does not create or
@@ -259,9 +269,9 @@ func attach(ctx context.Context, cfg config, name string) error {
 	if err != nil {
 		return err
 	}
-	id, err := resolveAttachName(reg, name)
+	rec, err := resolveAttachName(reg, name)
 	if err != nil {
 		return err
 	}
-	return runSSHLogin(ctx, sshLoginArgs(cfg, id))
+	return runSSHLogin(ctx, sshLoginArgs(cfg, rec))
 }
