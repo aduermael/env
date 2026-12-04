@@ -686,9 +686,9 @@ RUN set -eux; \
 # releases.herdr.dev/core/<version>/manifest.json publishes the archive
 # digests. The archive holds the static binary plus two license files; only
 # the binary is installed, with the hc symlink beside it.
-ARG HERDR_CORE_VERSION=0.1.21
-ARG HERDR_CORE_SHA256_AMD64=78424755c10a40dde38a0bdb55c20ac19706e9ae05ed68fc2acf1fcff0d941c1
-ARG HERDR_CORE_SHA256_ARM64=e844a2bfab48a226097679d076bc83042fe57fccef5387ef802e5b24e78b529a
+ARG HERDR_CORE_VERSION=0.1.23
+ARG HERDR_CORE_SHA256_AMD64=c2779a183d8dae5183e08a3492b7fcb24e95d5da26386428365a884a9c02066d
+ARG HERDR_CORE_SHA256_ARM64=7ea2d4a3ed1d5b8b93331f72666aabf6e219dc73c1791a84ab4ff4a6ef93483d
 RUN set -eux; \
     image_arch="${TARGETARCH:-$(dpkg --print-architecture)}"; \
     case "${image_arch}" in \
