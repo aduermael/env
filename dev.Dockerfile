@@ -481,9 +481,9 @@ RUN set -eux; \
 # bin/codex, bin/codex-code-mode-host, codex-package.json, codex-path/rg, and
 # codex-resources/bwrap. Installing the bare codex-${target} binary alone
 # makes `codex` exit with "this CLI has no complete local package".
-ARG CODEX_VERSION=rust-v0.172.0
-ARG CODEX_SHA256_AMD64=63e3b00065ed7f62166d0522e17f663cb866a31d80d03e63365482ed34a1d991
-ARG CODEX_SHA256_ARM64=faf17b8071927f33346a805dc8cb45de4e08c0d75cf0e5e68cecddca28b8861e
+ARG CODEX_VERSION=rust-v0.174.0
+ARG CODEX_SHA256_AMD64=c354d08714521549f1b7f68de00c1eceab1672ef621f421e803ba056a7a51013
+ARG CODEX_SHA256_ARM64=9f1bb312a958178ac3e08a1cadb39a9f1a7eaa8db49de69108e53c4500a5e90a
 RUN set -eux; \
     image_arch="${TARGETARCH:-$(dpkg --print-architecture)}"; \
     case "${image_arch}" in \
