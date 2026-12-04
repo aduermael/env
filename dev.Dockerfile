@@ -631,9 +631,9 @@ RUN set -eux; \
 # Terraform is pinned to a concrete stable HashiCorp release. Keep this layer
 # after the Dagger CLI so version bumps only rebuild this install and the cheap
 # final setup.
-ARG TERRAFORM_VERSION=1.17.2
-ARG TERRAFORM_SHA256_AMD64=e6f16b2f0b137ee5729caa8c4e79a3bae4ee261acd198a1fcfa8584a6296605b
-ARG TERRAFORM_SHA256_ARM64=858e08c181a76b6b223e8c767a8e983922eebe2d062db949a2de66ce040c368c
+ARG TERRAFORM_VERSION=1.17.3
+ARG TERRAFORM_SHA256_AMD64=c020da3e2b9e6ab1484119034bfe4233aa2b1669fc10e2455edded020ccd0510
+ARG TERRAFORM_SHA256_ARM64=f776c79bfd8ab9c2ddef36a2a2c27b8b44f9cd0ab56f7e6ce1e39e5884a985db
 RUN set -eux; \
     image_arch="${TARGETARCH:-$(dpkg --print-architecture)}"; \
     case "${image_arch}" in \
