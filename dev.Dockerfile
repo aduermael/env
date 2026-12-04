@@ -459,9 +459,9 @@ RUN set -eux; \
     chmod -R g+rwX,a+rX "${COREPACK_HOME}" "${PNPM_HOME}"; \
     find "${COREPACK_HOME}" "${PNPM_HOME}" -type d -exec chmod g+s {} +
 
-ARG GROK_CLI_VERSION=1.0.92
-ARG GROK_CLI_SHA256_AMD64=add4d201dbf2c0bd6077a36feb55a76939de30bae48dbb06f16b2307d38ceacb
-ARG GROK_CLI_SHA256_ARM64=8c74f1dc6cdc1befff6b9faada06bec4cf6759d04f2a60cdc28ece5ff696b44f
+ARG GROK_CLI_VERSION=1.0.103
+ARG GROK_CLI_SHA256_AMD64=dd48f718403f7fbdfad0968a949ebb0cfe66a51a33abaa6e892d6ba878844058
+ARG GROK_CLI_SHA256_ARM64=cbaa802f7bcf232493ab3f1b44e1d87d47a67007c6b1d0e0786423e0dc54da19
 RUN set -eux; \
     image_arch="${TARGETARCH:-$(dpkg --print-architecture)}"; \
     case "${image_arch}" in \
