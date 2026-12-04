@@ -52,6 +52,8 @@ func runSSHLogin(ctx context.Context, args []string) error {
 	if len(args) == 0 {
 		return errors.New("ssh login is missing its command")
 	}
+	stopIgnoring := ignoreLoginSignals()
+	defer stopIgnoring()
 	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout

@@ -806,82 +806,97 @@ func ownsWorktree(info containerInspect, cfg config, wt worktree) bool {
 }
 
 func up(ctx context.Context, cfg config, stdout, stderr io.Writer) error {
-	if err := ensureMacOS(); err != nil {
+	login, register, err := startWorkspace(ctx, cfg, stdout, stderr)
+	if err != nil {
 		return err
+	}
+	if register {
+		return nil
+	}
+	// The tunnel lock is released when startWorkspace returns, before this
+	// login. Another up, down, or worktree can take it while ssh is open.
+	return runSSHLogin(ctx, login)
+}
+
+// startWorkspace brings the worktree container up and returns before any
+// interactive SSH login. The tunnel lock is held only for this call.
+func startWorkspace(ctx context.Context, cfg config, stdout, stderr io.Writer) (login []string, register bool, err error) {
+	if err = ensureMacOS(); err != nil {
+		return nil, false, err
 	}
 	cwd, err := os.Getwd()
 	if err != nil {
-		return err
+		return nil, false, err
 	}
 	wt, err := resolveWorktree(cwd)
 	if err != nil {
-		return err
+		return nil, false, err
 	}
 	if err = validateConfiguredTunnelPaths(cfg, &wt); err != nil {
-		return err
+		return nil, false, err
 	}
 	unlockTunnels, err := lockTunnels()
 	if err != nil {
-		return err
+		return nil, false, err
 	}
 	defer unlockTunnels()
 	status(cfg, stdout, "check: Docker CLI and daemon")
-	if err := dockerCheck(ctx); err != nil {
-		return err
+	if err = dockerCheck(ctx); err != nil {
+		return nil, false, err
 	}
-	if err := ensureLayout(cfg, stdout); err != nil {
-		return err
+	if err = ensureLayout(cfg, stdout); err != nil {
+		return nil, false, err
 	}
-	if err := ensureGitconfig(cfg, stdout); err != nil {
-		return err
+	if err = ensureGitconfig(cfg, stdout); err != nil {
+		return nil, false, err
 	}
-	if err := ensureSSH(cfg, stdout, stderr); err != nil {
-		return err
+	if err = ensureSSH(cfg, stdout, stderr); err != nil {
+		return nil, false, err
 	}
-	if err := ensureHerdrKeys(cfg, stdout, stderr, sshKeygen); err != nil {
-		return err
+	if err = ensureHerdrKeys(cfg, stdout, stderr, sshKeygen); err != nil {
+		return nil, false, err
 	}
 	cfg.DaggerVersion, err = requireEngineImage(ctx, cfg)
 	if err != nil {
-		return err
+		return nil, false, err
 	}
-	if err := ensureDockerCaches(ctx, cfg, stdout); err != nil {
-		return err
+	if err = ensureDockerCaches(ctx, cfg, stdout); err != nil {
+		return nil, false, err
 	}
 	// A Dagger problem must not keep a workspace from starting. The dagger
 	// wrapper in the workspace reports the engine when it is used.
-	if err := ensureDaggerEngine(ctx, cfg, false, stdout, stderr); err != nil {
+	if err = ensureDaggerEngine(ctx, cfg, false, stdout, stderr); err != nil {
 		notice(stderr, "the shared Dagger engine is not available: %v", err)
 		notice(stderr, "the workspace starts without it; dagger stops with an error there until devenv setup or a later devenv up starts the engine")
 	}
 
 	cfg.PublicTunnel, err = prepareTunnel(ctx, cfg, wt)
 	if err != nil {
-		return err
+		return nil, false, err
 	}
 
 	rec, created, err := ensureWorkspaceContainer(ctx, cfg, wt, stdout, stderr)
 	if err != nil {
 		_ = stopWorktreeTunnel(ctx, cfg, wt)
-		return err
+		return nil, false, err
 	}
 
 	if created {
 		status(cfg, stdout, "wait: ssh to %s", containerName(rec.ID))
-		if err := waitForSSH(ctx, cfg, rec.ID, readyCheckTimeout); err != nil {
+		if err = waitForSSH(ctx, cfg, rec.ID, readyCheckTimeout); err != nil {
 			name := containerName(rec.ID)
 			notice(stderr, "container %s did not answer ssh within %s: %v", name, readyCheckTimeout, err)
 			notice(stderr, "inspect it with: docker logs %s", name)
 			_ = stopAndRemoveContainer(ctx, name)
 			_ = stopWorktreeTunnel(ctx, cfg, wt)
-			return fmt.Errorf("workspace container %s is not reachable; it was removed", name)
+			return nil, false, fmt.Errorf("workspace container %s is not reachable; it was removed", name)
 		}
 	}
 
-	login, register := sessionPlan(cfg, rec.ID)
+	login, register = sessionPlan(cfg, rec.ID)
 	if register {
-		home, err := os.UserHomeDir()
-		if err != nil {
+		home, homeErr := os.UserHomeDir()
+		if homeErr != nil {
 			home = ""
 		}
 		herdrBin, _ := exec.LookPath("herdr")
@@ -892,12 +907,7 @@ func up(ctx context.Context, cfg config, stdout, stderr io.Writer) error {
 	if cfg.PublicTunnel != nil {
 		fmt.Fprintf(stdout, "Public app: https://%s\nFiles: https://%s\n", cfg.PublicTunnel.appHost(), cfg.PublicTunnel.filesHost())
 	}
-	if register {
-		return nil
-	}
-	// The login client is not docker exec or docker attach, and returning
-	// leaves the container in place so another SSH session can connect.
-	return runSSHLogin(ctx, login)
+	return login, register, nil
 }
 
 // ensureWorkspaceContainer runs the create-or-attach decision under the
