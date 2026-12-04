@@ -76,20 +76,46 @@ func TestUpReleasesTunnelLockBeforeSSH(t *testing.T) {
 	}
 }
 
-func TestRunSSHLoginIgnoresInterrupt(t *testing.T) {
+func TestRunSSHLoginInterruptStaysWithClient(t *testing.T) {
 	if err := syscall.Setpgid(0, 0); err != nil {
 		t.Fatal(err)
 	}
 	bin := t.TempDir()
-	stub := "#!/bin/sh\ntrap '' INT\nkill -INT 0\nexit 0\n"
-	if err := os.WriteFile(filepath.Join(bin, "ssh"), []byte(stub), 0o755); err != nil {
+	src := filepath.Join(t.TempDir(), "ssh.c")
+	if err := os.WriteFile(src, []byte(sshSignalStub), 0o644); err != nil {
 		t.Fatal(err)
+	}
+	cmd := exec.Command("cc", "-o", filepath.Join(bin, "ssh"), src)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("cc: %v: %s", err, out)
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	if err := runSSHLogin(context.Background(), []string{"ssh", "devenv-env-root-a1b2c3"}); err != nil {
 		t.Fatal(err)
 	}
 }
+
+// The stub is exec'd as ssh. It fails if it inherited SIG_IGN, then signals
+// the process group and exits 0. runSSHLogin must return nil.
+const sshSignalStub = `#include <signal.h>
+#include <unistd.h>
+int main(void) {
+	struct sigaction current;
+	if (sigaction(SIGINT, 0, &current) != 0) {
+		return 4;
+	}
+	if (current.sa_handler == SIG_IGN) {
+		return 3;
+	}
+	signal(SIGINT, SIG_IGN);
+	if (kill(0, SIGINT) != 0) {
+		return 5;
+	}
+	/* Stay in cmd.Run until the parent has caught SIGINT. */
+	usleep(200000);
+	return 0;
+}
+`
 
 func buildLockSSH(t *testing.T, bin string) error {
 	t.Helper()

@@ -13,11 +13,24 @@ func detachCommand(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 }
 
-// ignoreLoginSignals keeps Ctrl-C and Ctrl-\ on the SSH client. Go's default
-// would exit devenv and abandon the client before it can report a status.
-func ignoreLoginSignals() func() {
-	signal.Ignore(syscall.SIGINT, syscall.SIGQUIT)
-	return func() { signal.Reset(syscall.SIGINT, syscall.SIGQUIT) }
+// catchLoginSignals discards SIGINT and SIGQUIT in this process so an SSH
+// login can use them. Notify installs a handler that exec resets to the
+// default, so the client does not inherit SIG_IGN and OpenSSH still
+// interrupts on Ctrl-C. Go's default would exit devenv and abandon the client.
+func catchLoginSignals() func() {
+	ch := make(chan os.Signal, 4)
+	signal.Notify(ch, syscall.SIGINT, syscall.SIGQUIT)
+	done := make(chan struct{})
+	go func() {
+		for range ch {
+		}
+		close(done)
+	}()
+	return func() {
+		signal.Stop(ch)
+		close(ch)
+		<-done
+	}
 }
 
 // lockFile takes an exclusive flock on path and returns the release function.
