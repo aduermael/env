@@ -8,13 +8,14 @@ description: >
   Use only when the user runs /update-software or asks to run the
   update-software skill; it checks
   for a clean Git worktree, runs the matching ./scripts/update-*.sh, and
-  opens a GitHub PR if dev.Dockerfile changes.
+  opens one pull request if dev.Dockerfile changes, no matter how many
+  packages were updated.
 disable-model-invocation: true
-argument-hint: "PACKAGE [latest|VERSION|TAG]"
+argument-hint: "PACKAGE[@VERSION]..."
 metadata:
   short-description: "Update a software pin and open a PR"
 ---
 
 Read `.codex/skills/update-software/SKILL.md` and follow it exactly.
 
-Treat `$ARGUMENTS` as the PACKAGE and optional release argument for the bundled runner.
+Treat `$ARGUMENTS` as every package to update. Each argument is `PACKAGE` or `PACKAGE@VERSION`. A single package may also be `PACKAGE VERSION`. Pass them all to one runner invocation so one pull request is opened.
