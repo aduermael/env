@@ -543,9 +543,9 @@ RUN set -eux; \
 # only rebuild this install and the cheap final setup. gke-gcloud-auth-plugin
 # is a gcloud component, so it is installed here with `gcloud components
 # install` rather than as a separately pinned CLI.
-ARG GCLOUD_CLI_VERSION=594.0.0
-ARG GCLOUD_CLI_SHA256_AMD64=1f7233537c26bba94a3ea3f9085a60396745eaf44b21b8454fc6fdd15bb6fcde
-ARG GCLOUD_CLI_SHA256_ARM64=e58fb86fff3dfd7101e1ff138f06bd4e338c7bf12a7508a7871985e7ea886275
+ARG GCLOUD_CLI_VERSION=594.0.1
+ARG GCLOUD_CLI_SHA256_AMD64=8fc798fd0638428551f80277a568112d08afcf9cafd967d1cf39ae0918df2a1d
+ARG GCLOUD_CLI_SHA256_ARM64=ab9d36381e5e1de6efb4969ffa71d5c9b4765b7d4a534542dcb0360c062fbbe6
 RUN set -eux; \
     image_arch="${TARGETARCH:-$(dpkg --print-architecture)}"; \
     case "${image_arch}" in \
