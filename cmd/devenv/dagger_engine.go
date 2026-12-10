@@ -32,6 +32,9 @@ const (
 	daggerEnginePort       = "1234"
 	daggerStatePath        = "/var/lib/dagger"
 	daggerReadyTimeout     = 3 * time.Minute
+	// Absolute budgets avoid asking a large, shared VM disk to keep 20% free
+	// by continuously evicting Dagger's much smaller cache.
+	daggerEngineConfig = `{"gc":{"maxUsedSpace":"100GB","reservedSpace":"20GB","minFreeSpace":"50GB"}}`
 )
 
 // Exactly three numeric parts keep the alias below unambiguous. The CLI reads
@@ -72,9 +75,16 @@ func daggerEngineArgs(cfg config, version string) []string {
 		"--label", daggerLabel + "=" + version,
 		"--network", cacheNetwork(cfg), "--network-alias", daggerEngineAlias, "--network-alias", daggerEngineHost(version),
 		"--mount", "type=volume,source=" + name + ",target=" + daggerStatePath,
+		"--entrypoint", "sh",
 		"--health-cmd", "buildctl dial-stdio --timeout 2",
 		"--health-interval", "5s", "--health-timeout", "5s", "--health-retries", "6", "--health-start-period", "60s"}
-	command := []string{daggerEngineImage(version),
+	// Generate config inside the container before the upstream entrypoint reads
+	// it. No host file or additional volume is needed, and the config participates
+	// in the spec below so setup applies budget changes to existing engines.
+	command := []string{daggerEngineImage(version), "-ec", `mkdir -p /etc/dagger
+printf '%s\n' "$1" > /etc/dagger/engine.json
+shift
+exec dagger-entrypoint.sh "$@"`, "devenv-dagger", daggerEngineConfig,
 		"--addr", "unix:///run/dagger/engine.sock", "--addr", "tcp://0.0.0.0:" + daggerEnginePort}
 	spec := sha256.Sum256([]byte(strings.Join(append(append([]string{}, options...), command...), "\x00")))
 	options = append(options, "--label", fmt.Sprintf("%s=%x", daggerSpecLabel, spec[:8]))
@@ -90,9 +100,9 @@ func daggerSpec(args []string) string {
 	return ""
 }
 
-// setup moves the engine to the image's release. up only creates or starts
-// it: replacing a running engine ends every session on it, so two images with
-// different releases must not take it from each other on each up.
+// setup moves the engine to the image's release and configuration. up repairs
+// a stopped engine of the same release, but leaves running engines alone:
+// replacing one ends every session, and images must not take it from each other.
 func ensureDaggerEngine(ctx context.Context, cfg config, replace bool, stdout, stderr io.Writer) error {
 	version := cfg.DaggerVersion
 	if !daggerVersionPattern.MatchString(version) {
@@ -125,6 +135,10 @@ func ensureDaggerEngine(ctx context.Context, cfg config, replace bool, stdout, s
 		notice(stderr, "move the engine with: devenv setup --skip-build (workspaces on %s must then be recreated)", running)
 		return nil
 	}
+	if exists && !current && !replace && info.State.Running {
+		notice(stderr, "the shared Dagger engine has an older configuration; apply it with devenv setup --skip-build when no Dagger checks are running")
+		return waitForHealthy(ctx, "Dagger engine", name, daggerReadyTimeout)
+	}
 	// Fetch the image while the old engine still serves: a failed download
 	// must not leave the machine without an engine.
 	if !exists || !current {
@@ -132,7 +146,7 @@ func ensureDaggerEngine(ctx context.Context, cfg config, replace bool, stdout, s
 			return err
 		}
 	}
-	if exists && !current && replace {
+	if exists && !current {
 		status(cfg, stdout, "replace: shared Dagger engine %s", daggerEngineImage(running))
 		// The old engine has exited before the new one opens the volume.
 		if err := stopAndRemoveContainer(ctx, name); err != nil {

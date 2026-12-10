@@ -17,6 +17,24 @@ import (
 // what resolveWorktree reports on macOS, where the temp directory is a
 // symlink into /private.
 
+func testMacOS(t *testing.T) {
+	t.Helper()
+	previous := hostOS
+	hostOS = "darwin"
+	t.Cleanup(func() { hostOS = previous })
+}
+
+func TestHostPlatformCheck(t *testing.T) {
+	previous := hostOS
+	t.Cleanup(func() { hostOS = previous })
+	for _, platform := range []string{"darwin", "linux", "windows"} {
+		hostOS = platform
+		if err := ensureMacOS(); (err == nil) != (platform == "darwin") {
+			t.Fatalf("platform %s: %v", platform, err)
+		}
+	}
+}
+
 func resolved(t *testing.T, path string) string {
 	t.Helper()
 	out, err := filepath.EvalSymlinks(path)
@@ -894,6 +912,7 @@ func TestResolveAttachName(t *testing.T) {
 }
 
 func TestAttachRunsSSHForKnownName(t *testing.T) {
+	testMacOS(t)
 	root := t.TempDir()
 	bin := t.TempDir()
 	sshDir := t.TempDir()
@@ -962,6 +981,7 @@ func TestAttachRunsSSHForKnownName(t *testing.T) {
 }
 
 func TestAttachPropagatesSSHStatus(t *testing.T) {
+	testMacOS(t)
 	root := t.TempDir()
 	bin := t.TempDir()
 	stub := "#!/bin/sh\nexit 17\n"

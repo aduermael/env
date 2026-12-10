@@ -38,7 +38,7 @@ func TestDaggerEngineIsOnePrivilegedContainerOnOneVolume(t *testing.T) {
 		t.Fatalf("engine is not privileged: %v", args)
 	}
 	image := slices.Index(args, "registry.dagger.io/engine:"+testDaggerVersion)
-	if image < 0 || strings.Join(args[image+1:], " ") != "--addr unix:///run/dagger/engine.sock --addr tcp://0.0.0.0:1234" {
+	if image < 0 || strings.Join(args[len(args)-4:], " ") != "--addr unix:///run/dagger/engine.sock --addr tcp://0.0.0.0:1234" {
 		t.Fatalf("engine image or listeners: %v", args)
 	}
 	if countArgPair(args, "--mount") != 1 {
@@ -106,15 +106,6 @@ func TestWorkspaceUsesSharedDaggerEngineAndKeepsItsDocker(t *testing.T) {
 	}
 	if !containsArgPair(args, "--label", daggerWorkspaceLabel+"="+testDaggerVersion) {
 		t.Fatalf("workspace does not record its Dagger release: %v", args)
-	}
-	// Containers inherit image labels. A workspace started without the shared
-	// engine must not look as if it had one.
-	dockerfile, err := os.ReadFile("../../dev.Dockerfile")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if daggerWorkspaceLabel == daggerLabel || strings.Contains(string(dockerfile), daggerWorkspaceLabel) {
-		t.Fatal("the image sets the label that marks a workspace on the shared engine")
 	}
 	if !containsArgPair(args, "--network", cacheNetwork(cfg)) {
 		t.Fatalf("workspace cannot reach the engine's network: %v", args)

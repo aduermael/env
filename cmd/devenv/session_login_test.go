@@ -13,6 +13,7 @@ import (
 )
 
 func TestUpReleasesTunnelLockBeforeSSH(t *testing.T) {
+	testMacOS(t)
 	repo := mkRepo(t, t.TempDir(), "env")
 	root := t.TempDir()
 	tunnelDir := t.TempDir()

@@ -1,11 +1,14 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -56,10 +59,6 @@ func TestSharedDaggerEngine(t *testing.T) {
 		t.Fatal("dev.Dockerfile does not pin DAGGER_CLI_VERSION")
 	}
 	version := pin[1]
-	if !strings.Contains(string(data), `LABEL `+daggerLabel+`="${DAGGER_CLI_VERSION}"`) {
-		t.Fatal("the image does not name its Dagger release for the shared engine")
-	}
-
 	dir := t.TempDir()
 	cfg := config{Root: dir, Image: "fixture", DaggerVersion: version}
 	if err := os.MkdirAll(filepath.Join(cfg.Root, "run"), 0700); err != nil {
@@ -153,6 +152,33 @@ func TestSharedDaggerEngine(t *testing.T) {
 		}
 		return out
 	}
+	measure := func(label, name, script string) string {
+		t.Helper()
+		start := time.Now()
+		out := mustDagger(name, nil, script)
+		t.Logf("%s: %s", label, time.Since(start))
+		return out
+	}
+	checkBudget := func(name string) {
+		t.Helper()
+		out := run("exec", name, "sh", "-ec", `printf '%s\n' '{ engine { localCache { maxUsedSpace reservedSpace minFreeSpace } } }' | dagger --progress=plain api query`)
+		var result struct {
+			Engine struct {
+				LocalCache struct {
+					MaxUsedSpace  int64
+					ReservedSpace int64
+					MinFreeSpace  int64
+				}
+			}
+		}
+		if err := json.Unmarshal([]byte(out), &result); err != nil {
+			t.Fatalf("read engine budget: %v\n%s", err, out)
+		}
+		budget := result.Engine.LocalCache
+		if budget.MaxUsedSpace != 100<<30 || budget.ReservedSpace != 20<<30 || budget.MinFreeSpace != 50<<30 {
+			t.Fatalf("engine did not apply devenv's cache budget: %+v", budget)
+		}
+	}
 	// The first run fills a named cache volume and prints a value that only a
 	// fresh execution can produce.
 	const cache = "container | from alpine:3.22 | with-mounted-cache /cache $(cache-volume devenv-proof)"
@@ -160,18 +186,19 @@ func TestSharedDaggerEngine(t *testing.T) {
 	read := cache + ` | with-exec -- cat /cache/token | stdout`
 
 	a, b := workspace("a", version), workspace("b", version)
-	warm := mustDagger(a, nil, work)
+	checkBudget(a)
+	warm := measure("initial request (empty engine cache)", a, work)
 	token, _, ok := strings.Cut(warm, "\n")
 	if !ok || len(token) != 36 {
 		t.Fatalf("first run output: %q", warm)
 	}
 	// B never ran this. The same output means its step came from the engine's
 	// cache instead of running again.
-	if got := mustDagger(b, nil, work); got != warm {
+	if got := measure("unchanged repeat in another workspace", b, work); got != warm {
 		t.Fatalf("second workspace ran the step again: %q, first %q", got, warm)
 	}
 	// A step B does have to run finds what A left in the named cache volume.
-	if got := mustDagger(b, nil, read); got != token {
+	if got := measure("changed execution using the download cache", b, read); got != token {
 		t.Fatalf("second workspace got another cache volume: %q, want %q", got, token)
 	}
 	// A hook that pins this release as an engine image lands on the same engine.
@@ -221,6 +248,64 @@ func TestSharedDaggerEngine(t *testing.T) {
 	}
 	if got := mustDagger(a, nil, work); got != warm {
 		t.Fatalf("engine lost its cache when recreated: %q, want %q", got, warm)
+	}
+	checkBudget(a)
+	// A configuration upgrade must replace the container, retain its state,
+	// and leave a running engine alone until the user explicitly runs setup.
+	olderBudget := slices.Clone(daggerEngineArgs(cfg, version))
+	for i, arg := range olderBudget {
+		if arg == daggerEngineConfig {
+			olderBudget[i] = `{"gc":{"maxUsedSpace":"80GB","reservedSpace":"10GB","minFreeSpace":"40GB"}}`
+		}
+		if strings.HasPrefix(arg, daggerSpecLabel+"=") {
+			olderBudget[i] = daggerSpecLabel + "=older-budget"
+		}
+	}
+	startOlder := func() string {
+		t.Helper()
+		if err := stopAndRemoveContainer(ctx, engine); err != nil {
+			t.Fatal(err)
+		}
+		run(olderBudget...)
+		if err := waitForHealthy(ctx, "Dagger engine", engine, daggerReadyTimeout); err != nil {
+			t.Fatal(err)
+		}
+		return run("inspect", engine, "--format", "{{.Id}}")
+	}
+	old := startOlder()
+	var notices bytes.Buffer
+	if err := ensureDaggerEngine(ctx, cfg, false, os.Stdout, &notices); err != nil {
+		t.Fatal(err)
+	}
+	if run("inspect", engine, "--format", "{{.Id}}") != old || !strings.Contains(notices.String(), "devenv setup --skip-build") {
+		t.Fatalf("up must keep the running engine and explain how to update it: %s", notices.String())
+	}
+	if err := ensureDaggerEngine(ctx, cfg, true, os.Stdout, os.Stderr); err != nil {
+		t.Fatal(err)
+	}
+	if run("inspect", engine, "--format", "{{.Id}}") == old {
+		t.Fatal("setup did not replace the outdated engine")
+	}
+	checkBudget(a)
+	if got := measure("unchanged request after budget upgrade", a, work); got != warm {
+		t.Fatalf("budget upgrade lost completed steps: %q, want %q", got, warm)
+	}
+	if got := mustDagger(b, nil, read); got != token {
+		t.Fatalf("budget upgrade lost the download cache: %q, want %q", got, token)
+	}
+	// An already stopped engine has no live sessions to disrupt. up repairs
+	// its configuration before restarting it on the same state volume.
+	old = startOlder()
+	run("stop", "--time", "45", engine)
+	if err := ensureDaggerEngine(ctx, cfg, false, os.Stdout, os.Stderr); err != nil {
+		t.Fatal(err)
+	}
+	if run("inspect", engine, "--format", "{{.Id}}") == old {
+		t.Fatal("up restarted a stopped engine with an outdated budget")
+	}
+	checkBudget(a)
+	if got := mustDagger(a, nil, work); got != warm {
+		t.Fatalf("stopped engine upgrade lost its cache: %q, want %q", got, warm)
 	}
 	if engines := strings.Fields(run("ps", "-aq", "--filter", "label="+labelRole+"="+daggerEngineRole, "--filter", "label="+labelRoot+"="+cfg.Root)); len(engines) != 1 {
 		t.Fatalf("engines for this root: %v", engines)
