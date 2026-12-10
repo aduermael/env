@@ -665,6 +665,11 @@ machine with the default `~/.devenv`), next to the registries:
   outer engine's real filesystem. Dagger is very slow when that directory is an
   overlay mount. Only this one container mounts the volume. Two engines on one
   state directory corrupt it.
+- Devenv writes `/etc/dagger/engine.json` inside the engine at startup. Garbage
+  collection stays enabled with a 100 GiB maximum cache target, a 20 GiB
+  reserved-cache target, and a 50 GiB free-space target. These use Dagger's
+  `"100GB"`, `"20GB"`, and `"50GB"` size settings, which it parses in binary
+  units. No host configuration file or additional mount is needed.
 - It listens on `tcp://0.0.0.0:1234` on the root's cache network. `tcp://` has
   no authentication, and whoever reaches the port controls a privileged
   container, so it is not published on the Mac's interfaces. See below for who
@@ -678,6 +683,16 @@ entrypoint sets it for SSH sessions and Herdr panes, so `dagger check` and Git
 hooks use the shared engine without an export. `container://` and
 `docker-container://` cannot work here: a workspace's Docker socket does not
 see the engine container.
+
+**Cache retention.** Dagger's default free-space target is 20% of the engine's
+filesystem. On a large VM disk shared with other workloads, that can exceed
+the available space even when Dagger's cache is small. The engine then keeps
+evicting dependencies that the next check downloads again. Devenv's absolute
+budget avoids that pressure on typical development disks. The targets are not
+a permanent retention guarantee: a cache above its limit, less than 50 GiB
+free, expired entries, or explicit pruning can still cause downloads. Keep
+enough space on the Docker VM's disk, which can differ from the Mac's disk.
+See [Dagger's garbage collection settings](https://docs.dagger.io/reference/config-files/engine-json/#garbage-collection).
 
 **What sharing costs.** Worktrees are no longer isolated from each other in
 Dagger:
@@ -722,16 +737,27 @@ that is down. `/usr/local/bin/dagger` is a wrapper around the real CLI
   CLI then starts a private engine in the workspace's own Docker, unless the
   caller selected another engine.
 
-`devenv setup` moves the engine to the release of the image it built. It
+`devenv setup` moves the engine to the release of the image it built and
+applies changes to its generated configuration. It
 downloads the new engine image first, so a failed download leaves the old
 engine running. Running
 workspaces keep their old CLI: `setup` lists them, and `dagger` fails in them
 with the reason until each is recreated with `dev down` and `dev up`. `devenv
-up` only creates or starts the engine. If the engine runs another release than
+up` creates or starts the engine and repairs an outdated configuration on a
+stopped engine of the same release. It leaves a running engine alone and
+reports `devenv setup --skip-build` when its configuration needs updating.
+If the engine runs another release than
 the image, `up` says so and leaves it alone, because replacing it ends the
 sessions of every other workspace. If the engine cannot start, `up` reports it
 and starts the workspace anyway: only Dagger is affected. The cache survives a
 release change: the new engine opens the same volume.
+
+To apply the cache budget to an existing installation, rebuild the host CLI
+and run setup using the [initial setup commands](#initial-setup), then recreate
+your workspaces with `dev down` and `dev up`. Setup updates the shared engine
+automatically; no manual `engine.json` is needed. Run setup when no Dagger
+checks are active, since replacing the engine ends their sessions. Subsequent
+setup calls with unchanged configuration keep the existing engine.
 
 `down --all` removes the engine container and keeps its volume. `down --all
 --delete-data` deletes the volume. To delete only the Dagger cache:
@@ -1141,3 +1167,8 @@ and find the first one's data in a named cache volume. The test also checks
 that the engine state is a volume and not an overlay mount, that a second
 engine cannot start on it, that another release is refused with the reason,
 and that the cache survives recreating the engine container.
+It reads the effective cache budget from the running engine, upgrades an older
+budget through setup while retaining completed steps and download-cache data,
+checks that `up` leaves a running engine alone, and repairs a stopped engine's
+configuration. Timings distinguish initial preparation, an unchanged request
+from a second workspace, and a changed execution that reuses a cache volume.

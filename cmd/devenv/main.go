@@ -619,9 +619,12 @@ func ensureLayout(cfg config, stdout io.Writer) error {
 	return nil
 }
 
+// Tests supply their platform alongside mocked host commands.
+var hostOS = runtime.GOOS
+
 func ensureMacOS() error {
-	if runtime.GOOS != "darwin" {
-		return fmt.Errorf("devenv setup currently supports macOS only; current platform is %s", runtime.GOOS)
+	if hostOS != "darwin" {
+		return fmt.Errorf("devenv setup currently supports macOS only; current platform is %s", hostOS)
 	}
 	return nil
 }
