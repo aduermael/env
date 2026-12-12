@@ -92,6 +92,21 @@ To pin a specific release instead:
 scripts/update-codex.sh 0.141.0
 ```
 
+The image pins Codex 0.177.3, which includes GPT-6.3 Astra as the default
+model in its bundled catalog ([release notes](https://learn.chatgpt.com/docs/changelog)).
+After rebuilding the image and recreating your workspace container, select it
+explicitly with:
+
+```sh
+codex -m gpt-6.3-astra
+```
+
+Use `/model` to check availability for your signed-in account. Existing user
+model preferences still apply; the image does not override them. The previous
+0.174.0 pin did not bundle GPT-6.3 Astra, so this update avoids relying on a
+remotely refreshed model catalog for model metadata. Account access is still
+required ([model documentation](https://learn.chatgpt.com/docs/models)).
+
 ### Update Grok Build in the dev image
 
 Grok Build is pinned in `dev.Dockerfile` with checksums for both Linux image

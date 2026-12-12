@@ -446,7 +446,7 @@ RUN set -eux; \
     pnpm add -g "@google/gemini-cli@${GEMINI_CLI_VERSION}"; \
     gemini --version
 
-ARG CLAUDE_CODE_VERSION=2.1.336
+ARG CLAUDE_CODE_VERSION=2.1.346
 RUN set -eux; \
     pnpm add -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"; \
     claude_pkg="$(pnpm list -g --depth -1 --json @anthropic-ai/claude-code | jq -r '.[0].dependencies["@anthropic-ai/claude-code"].path')"; \
@@ -459,9 +459,9 @@ RUN set -eux; \
     chmod -R g+rwX,a+rX "${COREPACK_HOME}" "${PNPM_HOME}"; \
     find "${COREPACK_HOME}" "${PNPM_HOME}" -type d -exec chmod g+s {} +
 
-ARG GROK_CLI_VERSION=1.0.103
-ARG GROK_CLI_SHA256_AMD64=dd48f718403f7fbdfad0968a949ebb0cfe66a51a33abaa6e892d6ba878844058
-ARG GROK_CLI_SHA256_ARM64=cbaa802f7bcf232493ab3f1b44e1d87d47a67007c6b1d0e0786423e0dc54da19
+ARG GROK_CLI_VERSION=1.0.112
+ARG GROK_CLI_SHA256_AMD64=ceafd11e39f97a608b7ff467bc7830a4f2102ae5ca2465445f032c12e2233145
+ARG GROK_CLI_SHA256_ARM64=9c6df4f65f27989298260b52bc206404472b2b878b803cf094115fbac07b9d27
 RUN set -eux; \
     image_arch="${TARGETARCH:-$(dpkg --print-architecture)}"; \
     case "${image_arch}" in \
@@ -481,9 +481,9 @@ RUN set -eux; \
 # bin/codex, bin/codex-code-mode-host, codex-package.json, codex-path/rg, and
 # codex-resources/bwrap. Installing the bare codex-${target} binary alone
 # makes `codex` exit with "this CLI has no complete local package".
-ARG CODEX_VERSION=rust-v0.174.0
-ARG CODEX_SHA256_AMD64=c354d08714521549f1b7f68de00c1eceab1672ef621f421e803ba056a7a51013
-ARG CODEX_SHA256_ARM64=9f1bb312a958178ac3e08a1cadb39a9f1a7eaa8db49de69108e53c4500a5e90a
+ARG CODEX_VERSION=rust-v0.177.3
+ARG CODEX_SHA256_AMD64=385ad23ba6e5c83fecd3dba8e01f03b1aa3f86d183e0828a0e7af8699f0db850
+ARG CODEX_SHA256_ARM64=a2cc80cb84f729216d0c52304acb358cde6f0899b15306bbc81e995ecee55002
 RUN set -eux; \
     image_arch="${TARGETARCH:-$(dpkg --print-architecture)}"; \
     case "${image_arch}" in \
