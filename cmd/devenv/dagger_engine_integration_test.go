@@ -175,7 +175,7 @@ func TestSharedDaggerEngine(t *testing.T) {
 			t.Fatalf("read engine budget: %v\n%s", err, out)
 		}
 		budget := result.Engine.LocalCache
-		if budget.MaxUsedSpace != 100<<30 || budget.ReservedSpace != 20<<30 || budget.MinFreeSpace != 50<<30 {
+		if budget.MaxUsedSpace != 250<<30 || budget.ReservedSpace != 20<<30 || budget.MinFreeSpace != 50<<30 {
 			t.Fatalf("engine did not apply devenv's cache budget: %+v", budget)
 		}
 	}
