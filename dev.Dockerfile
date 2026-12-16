@@ -304,9 +304,9 @@ RUN groupadd --system linuxbrew \
     && chmod -R g+rwX /home/linuxbrew/.linuxbrew \
     && find /home/linuxbrew/.linuxbrew -type d -exec chmod g+s {} +
 
-ARG GITHUB_CLI_VERSION=2.107.0
-ARG GITHUB_CLI_SHA256_AMD64=3ff57ee1d323cf8ccb836f8fa4e59b9490aec0ebf596478e90f2ddd796bbb270
-ARG GITHUB_CLI_SHA256_ARM64=2aa49071b5cc4665ae6f3af7d513f874fa9a648daf0aa4107f0630444ffbca1f
+ARG GITHUB_CLI_VERSION=2.108.0
+ARG GITHUB_CLI_SHA256_AMD64=09e70fd99387e52be0194131aafbac111d3404970ccc0a936f77654bba5f691e
+ARG GITHUB_CLI_SHA256_ARM64=46bb1b078dc84ce817b6a14dc1eeb3e1d7c7e6c16f61a84b73ed8a2f4466df02
 RUN set -eux; \
     image_arch="${TARGETARCH:-$(dpkg --print-architecture)}"; \
     case "${image_arch}" in \
@@ -446,7 +446,7 @@ RUN set -eux; \
     pnpm add -g "@google/gemini-cli@${GEMINI_CLI_VERSION}"; \
     gemini --version
 
-ARG CLAUDE_CODE_VERSION=2.1.348
+ARG CLAUDE_CODE_VERSION=2.1.350
 RUN set -eux; \
     pnpm add -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"; \
     claude_pkg="$(pnpm list -g --depth -1 --json @anthropic-ai/claude-code | jq -r '.[0].dependencies["@anthropic-ai/claude-code"].path')"; \
@@ -459,9 +459,9 @@ RUN set -eux; \
     chmod -R g+rwX,a+rX "${COREPACK_HOME}" "${PNPM_HOME}"; \
     find "${COREPACK_HOME}" "${PNPM_HOME}" -type d -exec chmod g+s {} +
 
-ARG GROK_CLI_VERSION=1.0.114
-ARG GROK_CLI_SHA256_AMD64=f4fe43f66567d4997260958f77b7d8cb884182a0fc099e6c5ace178078999a36
-ARG GROK_CLI_SHA256_ARM64=5f611f3880005ff1ff448292af2a9a2a955dbe07a29e91331797ae2b11858bc8
+ARG GROK_CLI_VERSION=1.0.115
+ARG GROK_CLI_SHA256_AMD64=fe2545711127d4f8690e849dd33afc606c91275ac89726709103039377332b72
+ARG GROK_CLI_SHA256_ARM64=e2b704f35df1d954b0eeb7561d6c0aa7ca039d3f0afa4220ab4d1acc88cf387b
 RUN set -eux; \
     image_arch="${TARGETARCH:-$(dpkg --print-architecture)}"; \
     case "${image_arch}" in \
@@ -578,9 +578,9 @@ ENV PATH="/usr/local/google-cloud-sdk/bin:${PATH}"
 
 # kubectl is pinned to a concrete Kubernetes release. Keep this layer after
 # gcloud so version bumps only rebuild this install and the cheap final setup.
-ARG KUBECTL_VERSION=v1.37.4
-ARG KUBECTL_SHA256_AMD64=dbb78632a3ce9f64c5dbe98bf4200d3063ef67f806745cdf95caf0e1497f4ca8
-ARG KUBECTL_SHA256_ARM64=266da77a984d697e61062c7e37ddfee81b95804913ea7e564a9188a04784d871
+ARG KUBECTL_VERSION=v1.38.0
+ARG KUBECTL_SHA256_AMD64=1926169e7cc6b4db41157ea544fb523ef2bf610602d2685839e5628fea9c6cdd
+ARG KUBECTL_SHA256_ARM64=221b7e17e75568a6b65f8c73e8c2db5392784c0083328b83e9c80e603817eee0
 RUN set -eux; \
     image_arch="${TARGETARCH:-$(dpkg --print-architecture)}"; \
     case "${image_arch}" in \
