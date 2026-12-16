@@ -600,14 +600,15 @@ RUN set -eux; \
     printf '%s\n' "${kubectl_ver_out}"; \
     printf '%s\n' "${kubectl_ver_out}" | grep -F "Client Version: ${KUBECTL_VERSION}"
 
-# Dagger CLI tracks the newest v1.0.0-beta.N release. Keep this layer after
-# kubectl so version bumps only rebuild this install and the cheap final setup.
+# Dagger CLI stays on v1.0.0-beta.28 until a stable v1 release exists. Newer
+# v1.0.0 betas are ignored. Keep this layer after kubectl so version bumps
+# only rebuild this install and the cheap final setup.
 # The CLI is installed outside PATH: /usr/local/bin/dagger is the devenv
 # wrapper (runtime/dagger) that sends it to the machine's shared engine, and
 # that engine runs the release pinned here (see the image label at the end).
-ARG DAGGER_CLI_VERSION=v1.0.0-beta.32
-ARG DAGGER_CLI_SHA256_AMD64=ca856b5ef26d4c5e425c4cdc276d7112128022ca327d0442bd3743eec61da021
-ARG DAGGER_CLI_SHA256_ARM64=0df8f23f40218a8b3f475a7c439af0e40dfe6cddbbb129b02e0b97e71408513d
+ARG DAGGER_CLI_VERSION=v1.0.0-beta.28
+ARG DAGGER_CLI_SHA256_AMD64=abd9f7e95f03c517e33cfbab0917fa1593d73e088d69304259884f8a47cc61a1
+ARG DAGGER_CLI_SHA256_ARM64=e69ad1f5f68024cf38098bce902decfb33085809eef39d36646dc7d5ab6bfacb
 RUN set -eux; \
     image_arch="${TARGETARCH:-$(dpkg --print-architecture)}"; \
     case "${image_arch}" in \

@@ -174,7 +174,10 @@ scripts/update-kubectl.sh v1.37.0
 ### Update Dagger CLI in the dev image
 
 Dagger CLI is pinned in `dev.Dockerfile` with checksums for both Linux image
-architectures. To update it to the latest Dagger release:
+architectures. Until Dagger publishes a stable v1 release, the dev image stays
+on `v1.0.0-beta.28`. `scripts/update-dagger.sh` with no argument refreshes that
+pin and ignores newer v1.0.0 betas. After a stable v1 tag exists, the same
+command tracks the newest stable v1 release.
 
 ```sh
 scripts/update-dagger.sh
