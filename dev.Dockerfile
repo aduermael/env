@@ -304,9 +304,9 @@ RUN groupadd --system linuxbrew \
     && chmod -R g+rwX /home/linuxbrew/.linuxbrew \
     && find /home/linuxbrew/.linuxbrew -type d -exec chmod g+s {} +
 
-ARG GITHUB_CLI_VERSION=2.106.1
-ARG GITHUB_CLI_SHA256_AMD64=1bbab1a7006c882dcfb729ea48dd592958b0a681b38da26692018f941955266d
-ARG GITHUB_CLI_SHA256_ARM64=b661012cb007e5bb27ddc95946c1a4280d266f93af0c99cae7623b7480b72024
+ARG GITHUB_CLI_VERSION=2.107.0
+ARG GITHUB_CLI_SHA256_AMD64=3ff57ee1d323cf8ccb836f8fa4e59b9490aec0ebf596478e90f2ddd796bbb270
+ARG GITHUB_CLI_SHA256_ARM64=2aa49071b5cc4665ae6f3af7d513f874fa9a648daf0aa4107f0630444ffbca1f
 RUN set -eux; \
     image_arch="${TARGETARCH:-$(dpkg --print-architecture)}"; \
     case "${image_arch}" in \
@@ -434,7 +434,7 @@ RUN set -eux; \
 
 # OS libraries for the Playwright browsers shared from the host's ~/.cache/ms-playwright.
 # Update with scripts/update-playwright.sh.
-ARG PLAYWRIGHT_VERSION=1.65.2
+ARG PLAYWRIGHT_VERSION=1.66.0
 RUN set -eux; \
     npx -y "playwright@${PLAYWRIGHT_VERSION}" install-deps chromium webkit; \
     rm -rf /var/lib/apt/lists/* /root/.npm
@@ -446,7 +446,7 @@ RUN set -eux; \
     pnpm add -g "@google/gemini-cli@${GEMINI_CLI_VERSION}"; \
     gemini --version
 
-ARG CLAUDE_CODE_VERSION=2.1.346
+ARG CLAUDE_CODE_VERSION=2.1.348
 RUN set -eux; \
     pnpm add -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"; \
     claude_pkg="$(pnpm list -g --depth -1 --json @anthropic-ai/claude-code | jq -r '.[0].dependencies["@anthropic-ai/claude-code"].path')"; \
@@ -459,9 +459,9 @@ RUN set -eux; \
     chmod -R g+rwX,a+rX "${COREPACK_HOME}" "${PNPM_HOME}"; \
     find "${COREPACK_HOME}" "${PNPM_HOME}" -type d -exec chmod g+s {} +
 
-ARG GROK_CLI_VERSION=1.0.112
-ARG GROK_CLI_SHA256_AMD64=ceafd11e39f97a608b7ff467bc7830a4f2102ae5ca2465445f032c12e2233145
-ARG GROK_CLI_SHA256_ARM64=9c6df4f65f27989298260b52bc206404472b2b878b803cf094115fbac07b9d27
+ARG GROK_CLI_VERSION=1.0.114
+ARG GROK_CLI_SHA256_AMD64=f4fe43f66567d4997260958f77b7d8cb884182a0fc099e6c5ace178078999a36
+ARG GROK_CLI_SHA256_ARM64=5f611f3880005ff1ff448292af2a9a2a955dbe07a29e91331797ae2b11858bc8
 RUN set -eux; \
     image_arch="${TARGETARCH:-$(dpkg --print-architecture)}"; \
     case "${image_arch}" in \
@@ -481,9 +481,9 @@ RUN set -eux; \
 # bin/codex, bin/codex-code-mode-host, codex-package.json, codex-path/rg, and
 # codex-resources/bwrap. Installing the bare codex-${target} binary alone
 # makes `codex` exit with "this CLI has no complete local package".
-ARG CODEX_VERSION=rust-v0.177.3
-ARG CODEX_SHA256_AMD64=385ad23ba6e5c83fecd3dba8e01f03b1aa3f86d183e0828a0e7af8699f0db850
-ARG CODEX_SHA256_ARM64=a2cc80cb84f729216d0c52304acb358cde6f0899b15306bbc81e995ecee55002
+ARG CODEX_VERSION=rust-v0.178.0
+ARG CODEX_SHA256_AMD64=493626d618ba486c9322d273f475d28ab55d45301c4827f148b702a39377a84d
+ARG CODEX_SHA256_ARM64=bff839b7a3e92e73b3258f3edf5c518ce2c14d25541430f1e74f8bbb2fcaeb5c
 RUN set -eux; \
     image_arch="${TARGETARCH:-$(dpkg --print-architecture)}"; \
     case "${image_arch}" in \
@@ -516,9 +516,9 @@ RUN set -eux; \
     test "$(codex --version)" = "codex-cli ${codex_version}"; \
     test -x /usr/local/bin/codex-code-mode-host
 
-ARG CURSOR_CLI_VERSION=2026.12.02-8b70b6c
-ARG CURSOR_CLI_SHA256_AMD64=bdc477a892e6547e905cf4b3bbaca5fcd2c5883f60bff15af97eeb7a740d3553
-ARG CURSOR_CLI_SHA256_ARM64=716f0f243dc10201a239497494eafbefeabed5b7ec6d78e72235c2bb20a4d933
+ARG CURSOR_CLI_VERSION=2026.12.15-99da7c2
+ARG CURSOR_CLI_SHA256_AMD64=af67770ce88e20bd9271acf9f72f2b734aa8a1b4d2d3b557691358ced1c46343
+ARG CURSOR_CLI_SHA256_ARM64=9a0046ecf1269b3f58e2254ac2329f2694e40c6ecc1829434597f0bf8bf37c3c
 RUN set -eux; \
     image_arch="${TARGETARCH:-$(dpkg --print-architecture)}"; \
     case "${image_arch}" in \
@@ -543,9 +543,9 @@ RUN set -eux; \
 # only rebuild this install and the cheap final setup. gke-gcloud-auth-plugin
 # is a gcloud component, so it is installed here with `gcloud components
 # install` rather than as a separately pinned CLI.
-ARG GCLOUD_CLI_VERSION=594.0.1
-ARG GCLOUD_CLI_SHA256_AMD64=8fc798fd0638428551f80277a568112d08afcf9cafd967d1cf39ae0918df2a1d
-ARG GCLOUD_CLI_SHA256_ARM64=ab9d36381e5e1de6efb4969ffa71d5c9b4765b7d4a534542dcb0360c062fbbe6
+ARG GCLOUD_CLI_VERSION=596.0.0
+ARG GCLOUD_CLI_SHA256_AMD64=766c7843bb19bbdad8699531532af6a7d30b7b39709a245529f92b3410fc4ea8
+ARG GCLOUD_CLI_SHA256_ARM64=63ab26852e061b17ec864021e38ef86afc4ef0fe242fb98c786cee409851e353
 RUN set -eux; \
     image_arch="${TARGETARCH:-$(dpkg --print-architecture)}"; \
     case "${image_arch}" in \
@@ -578,9 +578,9 @@ ENV PATH="/usr/local/google-cloud-sdk/bin:${PATH}"
 
 # kubectl is pinned to a concrete Kubernetes release. Keep this layer after
 # gcloud so version bumps only rebuild this install and the cheap final setup.
-ARG KUBECTL_VERSION=v1.37.3
-ARG KUBECTL_SHA256_AMD64=9a1b55af2795b25dd288dbef62387db9b5530087ab918d28c6ad067f2e3cb07c
-ARG KUBECTL_SHA256_ARM64=da160b41491cc5c5e575d78bb665810fb900f70fad666d834094b24ec56d304f
+ARG KUBECTL_VERSION=v1.37.4
+ARG KUBECTL_SHA256_AMD64=dbb78632a3ce9f64c5dbe98bf4200d3063ef67f806745cdf95caf0e1497f4ca8
+ARG KUBECTL_SHA256_ARM64=266da77a984d697e61062c7e37ddfee81b95804913ea7e564a9188a04784d871
 RUN set -eux; \
     image_arch="${TARGETARCH:-$(dpkg --print-architecture)}"; \
     case "${image_arch}" in \
@@ -605,9 +605,9 @@ RUN set -eux; \
 # The CLI is installed outside PATH: /usr/local/bin/dagger is the devenv
 # wrapper (runtime/dagger) that sends it to the machine's shared engine, and
 # that engine runs the release pinned here (see the image label at the end).
-ARG DAGGER_CLI_VERSION=v1.0.0-beta.28
-ARG DAGGER_CLI_SHA256_AMD64=abd9f7e95f03c517e33cfbab0917fa1593d73e088d69304259884f8a47cc61a1
-ARG DAGGER_CLI_SHA256_ARM64=e69ad1f5f68024cf38098bce902decfb33085809eef39d36646dc7d5ab6bfacb
+ARG DAGGER_CLI_VERSION=v1.0.0-beta.32
+ARG DAGGER_CLI_SHA256_AMD64=ca856b5ef26d4c5e425c4cdc276d7112128022ca327d0442bd3743eec61da021
+ARG DAGGER_CLI_SHA256_ARM64=0df8f23f40218a8b3f475a7c439af0e40dfe6cddbbb129b02e0b97e71408513d
 RUN set -eux; \
     image_arch="${TARGETARCH:-$(dpkg --print-architecture)}"; \
     case "${image_arch}" in \
@@ -715,9 +715,9 @@ RUN set -eux; \
 # herdr-core so version bumps only rebuild this install and the cheap final
 # setup. The GitHub release publishes one static binary at the root of
 # stripe_<version>_linux_x86_64.tar.gz and stripe_<version>_linux_arm64.tar.gz.
-ARG STRIPE_CLI_VERSION=1.55.20
-ARG STRIPE_CLI_SHA256_AMD64=fe1354dc912bbed29c2ec0dd8e30f20d1346bce90ad51d08052603680cf0dd1f
-ARG STRIPE_CLI_SHA256_ARM64=52641505347d34c18aa0c08e3cf9166abe30d398a3dc9109ec4cfbc6f51ee38e
+ARG STRIPE_CLI_VERSION=1.56.4
+ARG STRIPE_CLI_SHA256_AMD64=d0e3f0d3dcdd079cf5aa50358bac476da40d990b52b33bde7c714ee876abac2b
+ARG STRIPE_CLI_SHA256_ARM64=a7966622ed19969ba999fbac08b9a510b5a52cb36e2a8a7c7bb97b23b7174a33
 RUN set -eux; \
     image_arch="${TARGETARCH:-$(dpkg --print-architecture)}"; \
     case "${image_arch}" in \
