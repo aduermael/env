@@ -5,6 +5,9 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 dockerfile="${DOCKERFILE:-${repo_root}/dev.Dockerfile}"
 dagger_cli_base_url="${DAGGER_CLI_BASE_URL:-https://dl.dagger.io/dagger}"
 requested_version="${1:-latest}"
+# Stay on this 1.0.0 beta until Dagger publishes a stable v1.x.y tag.
+# Newer v1.0.0-beta.N tags are ignored. An explicit version still pins that release.
+dagger_beta_hold="v1.0.0-beta.28"
 cleanup_tmpdir=""
 
 usage() {
@@ -12,13 +15,14 @@ usage() {
 Usage: scripts/update-dagger.sh [latest|VERSION]
 
 Updates the Dagger CLI pin in dev.Dockerfile.
-Without a version, tracks the newest v1.0.0-beta.N release.
-The stable 0.x channel at versions/latest is a different line.
+Without a version, stays on v1.0.0-beta.28 until a stable v1.x.y tag
+exists, then tracks the newest stable v1 release. Newer v1.0.0 betas
+are ignored. The stable 0.x channel at versions/latest is a different line.
 
 Examples:
   scripts/update-dagger.sh
-  scripts/update-dagger.sh v1.0.0-beta.15
-  scripts/update-dagger.sh 1.0.0-beta.15
+  scripts/update-dagger.sh v1.0.0-beta.28
+  scripts/update-dagger.sh 1.0.0-beta.28
 
 Environment:
   DOCKERFILE           Path to the Dockerfile to update. Defaults to dev.Dockerfile.
@@ -53,19 +57,34 @@ validate_version() {
 }
 
 latest_release_version() {
-    local best
+    local stable
 
     require_command git
-    best="$(
-        git ls-remote --tags https://github.com/dagger/dagger.git 'v1.0.0-beta.*' |
-            awk '{ sub(/^.*\//, "", $2); print $2 }' |
-            sed -n 's/^v1\.0\.0-beta\.\([0-9][0-9]*\)$/\1/p' |
-            sort -n |
+    # A stable tag is v1.X.Y with no prerelease suffix. Beta and rc tags stay ignored.
+    stable="$(
+        git ls-remote --tags https://github.com/dagger/dagger.git 'v1.*' |
+            awk '
+                {
+                    tag = $2
+                    sub(/^refs\/tags\//, "", tag)
+                    sub(/\^\{\}$/, "", tag)
+                    if (tag ~ /^v1\.[0-9]+\.[0-9]+$/) {
+                        print tag
+                    }
+                }
+            ' |
+            sort -V |
+            uniq |
             tail -n 1
     )"
-    [[ -n "$best" ]] || die "could not resolve latest Dagger CLI 1.0.0 beta"
-    validate_version "v1.0.0-beta.${best}"
-    printf 'v1.0.0-beta.%s\n' "$best"
+    if [[ -n "$stable" ]]; then
+        validate_version "$stable"
+        printf '%s\n' "$stable"
+        return
+    fi
+    validate_version "$dagger_beta_hold"
+    printf 'hold: staying on %s until a stable v1 release exists\n' "$dagger_beta_hold" >&2
+    printf '%s\n' "$dagger_beta_hold"
 }
 
 normalize_release_version() {

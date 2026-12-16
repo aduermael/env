@@ -42,6 +42,10 @@ require_command awk
 require_command mktemp
 require_command bash
 require_command sed
+require_command git
+require_command sort
+require_command tail
+require_command uniq
 
 [[ -f "$dockerfile" ]] || die "Dockerfile not found: $dockerfile"
 [[ -f "$update_script" ]] || die "update script not found: $update_script"
@@ -98,4 +102,34 @@ grep -Fxq 'LABEL com.aduermael.env.devenv.dagger="${DAGGER_CLI_VERSION}"' "$fixt
     || die "update-dagger.sh rewrite dropped the shared engine release label"
 
 printf 'ok: update-dagger.sh restored Dagger CLI SHA ARGs for %s\n' "$version"
+
+# No version argument stays on v1.0.0-beta.28 while Dagger has no stable v1 tag.
+# When a stable v1 tag appears, this check fails so the hold is updated on purpose.
+stable_v1="$(
+    git ls-remote --tags https://github.com/dagger/dagger.git 'v1.*' |
+        awk '
+            {
+                tag = $2
+                sub(/^refs\/tags\//, "", tag)
+                sub(/\^\{\}$/, "", tag)
+                if (tag ~ /^v1\.[0-9]+\.[0-9]+$/) print tag
+            }
+        ' |
+        sort -V |
+        uniq |
+        tail -n 1
+)"
+[[ -z "$stable_v1" ]] || die "Dagger published stable ${stable_v1}; update the v1.0.0-beta.28 hold in update-dagger.sh and this test"
+
+hold_df="${tmpdir}/hold.Dockerfile"
+cp "$dockerfile" "$hold_df"
+DOCKERFILE="$hold_df" bash "$update_script"
+hold_version="$(arg_value DAGGER_CLI_VERSION "$hold_df")"
+hold_amd64="$(arg_value DAGGER_CLI_SHA256_AMD64 "$hold_df")"
+hold_arm64="$(arg_value DAGGER_CLI_SHA256_ARM64 "$hold_df")"
+[[ "$hold_version" == "v1.0.0-beta.28" ]] || die "update-dagger.sh without a version moved off v1.0.0-beta.28 (got ${hold_version})"
+[[ "$hold_amd64" == "$sha_amd64" ]] || die "update-dagger.sh without a version changed the amd64 SHA (got ${hold_amd64})"
+[[ "$hold_arm64" == "$sha_arm64" ]] || die "update-dagger.sh without a version changed the arm64 SHA (got ${hold_arm64})"
+printf 'ok: update-dagger.sh without a version stayed on %s\n' "$hold_version"
+
 printf 'ALL CHECKS PASSED\n'
