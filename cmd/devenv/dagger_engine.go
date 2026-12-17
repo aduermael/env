@@ -33,8 +33,10 @@ const (
 	daggerStatePath        = "/var/lib/dagger"
 	daggerReadyTimeout     = 3 * time.Minute
 	// Absolute budgets avoid asking a large, shared VM disk to keep 20% free
-	// by continuously evicting Dagger's much smaller cache.
-	daggerEngineConfig = `{"gc":{"maxUsedSpace":"100GB","reservedSpace":"20GB","minFreeSpace":"50GB"}}`
+	// by continuously evicting Dagger's much smaller cache. Every workspace
+	// shares this cache, so the maximum leaves room for all their cache volumes
+	// and layers. The free-space target still bounds it on smaller disks.
+	daggerEngineConfig = `{"gc":{"maxUsedSpace":"250GB","reservedSpace":"20GB","minFreeSpace":"50GB"}}`
 )
 
 // Exactly three numeric parts keep the alias below unambiguous. The CLI reads

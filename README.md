@@ -684,9 +684,9 @@ machine with the default `~/.devenv`), next to the registries:
   overlay mount. Only this one container mounts the volume. Two engines on one
   state directory corrupt it.
 - Devenv writes `/etc/dagger/engine.json` inside the engine at startup. Garbage
-  collection stays enabled with a 100 GiB maximum cache target, a 20 GiB
+  collection stays enabled with a 250 GiB maximum cache target, a 20 GiB
   reserved-cache target, and a 50 GiB free-space target. These use Dagger's
-  `"100GB"`, `"20GB"`, and `"50GB"` size settings, which it parses in binary
+  `"250GB"`, `"20GB"`, and `"50GB"` size settings, which it parses in binary
   units. No host configuration file or additional mount is needed.
 - It listens on `tcp://0.0.0.0:1234` on the root's cache network. `tcp://` has
   no authentication, and whoever reaches the port controls a privileged
