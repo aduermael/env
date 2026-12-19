@@ -24,7 +24,7 @@ usage() {
 Usage: update-software-pr.sh PACKAGE[@VERSION]...
        update-software-pr.sh PACKAGE [latest|VERSION|TAG]
 
-PACKAGE is one of: grok, codex, cursor, gcloud-cli, kubectl, dagger, claude, terraform, playwright, gh, herdr, herdr-core, stripe
+PACKAGE is one of: grok, codex, cursor, gcloud-cli, kubectl, dagger, claude, terraform, playwright, gh, stripe
 
 Runs each package's ./scripts/update-*.sh in one fresh origin/main worktree.
 If dev.Dockerfile changes, creates one branch, pushes it, and opens one PR.
@@ -33,7 +33,7 @@ EOF
 
 known_package() {
     case "$1" in
-        grok|codex|cursor|gcloud-cli|kubectl|dagger|claude|terraform|playwright|gh|herdr|herdr-core|stripe)
+        grok|codex|cursor|gcloud-cli|kubectl|dagger|claude|terraform|playwright|gh|stripe)
             return 0
             ;;
         *)
@@ -45,7 +45,7 @@ known_package() {
 configure_package() {
     known_package "$1" || {
         usage >&2
-        die "unknown package: $1 (expected grok, codex, cursor, gcloud-cli, kubectl, dagger, claude, terraform, playwright, gh, herdr, herdr-core, or stripe)"
+        die "unknown package: $1 (expected grok, codex, cursor, gcloud-cli, kubectl, dagger, claude, terraform, playwright, gh, or stripe)"
     }
     case "$1" in
         grok)
@@ -107,18 +107,6 @@ configure_package() {
             version_arg="GITHUB_CLI_VERSION"
             display_name="GitHub CLI"
             checksum_blurb="update amd64 and arm64 checksums for the new GitHub CLI release"
-            ;;
-        herdr)
-            updater_rel="scripts/update-herdr.sh"
-            version_arg="HERDR_VERSION"
-            display_name="herdr"
-            checksum_blurb="update amd64 and arm64 checksums for the new herdr release"
-            ;;
-        herdr-core)
-            updater_rel="scripts/update-herdr-core.sh"
-            version_arg="HERDR_CORE_VERSION"
-            display_name="herdr-core"
-            checksum_blurb="update amd64 and arm64 checksums for the new herdr-core release"
             ;;
         stripe)
             updater_rel="scripts/update-stripe.sh"
@@ -196,7 +184,7 @@ main() {
             fi
             known_package "$name" || {
                 usage >&2
-                die "unknown package: ${name} (expected grok, codex, cursor, gcloud-cli, kubectl, dagger, claude, terraform, playwright, gh, herdr, herdr-core, or stripe)"
+                die "unknown package: ${name} (expected grok, codex, cursor, gcloud-cli, kubectl, dagger, claude, terraform, playwright, gh, or stripe)"
             }
             [[ "$seen" != *" ${name} "* ]] || die "duplicate package: ${name}"
             seen+="${name} "

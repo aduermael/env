@@ -1,6 +1,6 @@
 ---
 name: update-software
-description: Manual-only workflow for updating the Grok Build, Codex, Cursor CLI, Claude Code CLI, Google Cloud CLI (gcloud), GitHub CLI (gh), kubectl, Dagger CLI, Terraform, Playwright, herdr, herdr-core (hc), or Stripe CLI release pin in this repo. Use only when the user explicitly invokes $update-software or asks to run the update-software skill; it checks for a clean Git worktree, runs the matching ./scripts/update-*.sh, and opens one pull request if dev.Dockerfile changes, no matter how many packages were updated.
+description: Manual-only workflow for updating the Grok Build, Codex, Cursor CLI, Claude Code CLI, Google Cloud CLI (gcloud), GitHub CLI (gh), kubectl, Dagger CLI, Terraform, Playwright, or Stripe CLI release pin in this repo. Use only when the user explicitly invokes $update-software or asks to run the update-software skill; it checks for a clean Git worktree, runs the matching ./scripts/update-*.sh, and opens one pull request if dev.Dockerfile changes, no matter how many packages were updated.
 ---
 
 # Update software pins
@@ -19,8 +19,6 @@ Supported `PACKAGE` values:
 - `claude` — `./scripts/update-claude.sh` (without a release argument, tracks the `@anthropic-ai/claude-code` NPM `latest` dist-tag)
 - `playwright` — `./scripts/update-playwright.sh` (without a release argument, tracks the `playwright` NPM `latest` dist-tag; the image installs that release's Chromium and WebKit system libraries)
 - `gh` — `./scripts/update-gh.sh` (without a release argument, tracks the newest stable GitHub CLI release)
-- `herdr` — `./scripts/update-herdr.sh` (without a release argument, tracks the newest stable release published at herdr.dev)
-- `herdr-core` — `./scripts/update-herdr-core.sh` (without a release argument, tracks the newest release published at releases.herdr.dev/core; `hc`, the server the Herdr desktop app talks to)
 - `stripe` — `./scripts/update-stripe.sh` (without a release argument, tracks the newest stable Stripe CLI release)
 
 ## Workflow
@@ -28,7 +26,7 @@ Supported `PACKAGE` values:
 Run the bundled runner once from anywhere inside the target Git repository. Pass every package the user asked to update in that single invocation. Do not run the runner once per package. The runner opens one pull request for every pin that changed.
 
 ```bash
-./.codex/skills/update-software/scripts/update-software-pr.sh grok codex cursor gcloud-cli kubectl terraform claude playwright gh herdr herdr-core stripe
+./.codex/skills/update-software/scripts/update-software-pr.sh grok codex cursor gcloud-cli kubectl terraform claude playwright gh stripe
 ```
 
 A specific release uses `PACKAGE@VERSION` inside a batch. For a single package, `PACKAGE VERSION` still works:
@@ -45,8 +43,6 @@ A specific release uses `PACKAGE@VERSION` inside a batch. For a single package, 
 ./.codex/skills/update-software/scripts/update-software-pr.sh claude 2.1.238
 ./.codex/skills/update-software/scripts/update-software-pr.sh playwright 1.58.2
 ./.codex/skills/update-software/scripts/update-software-pr.sh gh 2.98.0
-./.codex/skills/update-software/scripts/update-software-pr.sh herdr 0.9.5
-./.codex/skills/update-software/scripts/update-software-pr.sh herdr-core 0.1.18
 ./.codex/skills/update-software/scripts/update-software-pr.sh stripe 1.55.20
 ```
 

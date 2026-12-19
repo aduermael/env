@@ -16,8 +16,6 @@ After setup, a new zsh session should have these commands:
 ```sh
 dev
 dev up
-dev --herdr
-dev up --herdr
 dev --tunnel
 dev up --tunnel
 dev up --tunnel=false
@@ -29,11 +27,9 @@ dev down --all
 
 `dev` (or `dev up`) starts the dev container for the current git worktree and
 opens an SSH login to it. The container keeps running after that login exits,
-and another SSH login can connect at the same time. `dev --herdr` and
-`dev up --herdr` start the same container and register it as a Herdr machine
-instead of opening that login, in the Herdr app, the herdr TUI, or both,
-depending on which are installed. `dev list` prints each environment's name,
-how long it has been running, and `devenv attach <name>`. `dev attach <name>`
+and another SSH login can connect at the same time. `dev list` prints each
+environment's name, how long it has been running, and `devenv attach <name>`.
+`dev attach <name>`
 opens an SSH login to that environment. Flags after `dev` or `dev up` are
 passed through, so `dev --tunnel` and `dev up --tunnel` enable the public
 tunnel, and `dev up --tunnel=false` suspends it. `dev down` (the same as
@@ -247,38 +243,6 @@ To pin a specific release instead:
 scripts/update-gh.sh 2.98.0
 ```
 
-### Update herdr in the dev image
-
-herdr is pinned in `dev.Dockerfile` with checksums for both Linux image
-architectures. To update it to the latest stable release published at
-herdr.dev:
-
-```sh
-scripts/update-herdr.sh
-```
-
-To pin a specific release instead:
-
-```sh
-scripts/update-herdr.sh 0.9.5
-```
-
-### Update herdr-core in the dev image
-
-herdr-core (`hc`), the server the Herdr desktop app talks to, is pinned in
-`dev.Dockerfile` with checksums from the release manifest at
-releases.herdr.dev. To update it to the newest release:
-
-```sh
-scripts/update-herdr-core.sh
-```
-
-To pin a specific release instead:
-
-```sh
-scripts/update-herdr-core.sh 0.1.17
-```
-
 ### Update Stripe CLI in the dev image
 
 Stripe CLI (`stripe`) is pinned in `dev.Dockerfile` with checksums for both
@@ -327,10 +291,9 @@ Useful setup flags:
 contains the current directory, waits until it answers SSH, and opens an SSH
 login through the managed alias `devenv-<id>`. The container stays up when
 that login exits, and another SSH client can log in at the same time. It is
-not `docker exec` or `docker attach`. Pass `--herdr` to register the container
-with Herdr instead of opening that login. Outside a git worktree it fails.
+not `docker exec` or `docker attach`. Outside a git worktree it fails.
 The generated `dev` and `dev up` call `devenv up` and append any flags you
-passed, so `dev --herdr` is `devenv up --herdr`. Status lines print while the
+passed, so `dev --tunnel` is `devenv up --tunnel`. Status lines print while the
 container starts in the background. Pass `--quiet` when those lines should
 stay hidden. Lines that name a command to run are printed regardless.
 
@@ -408,7 +371,7 @@ dev() {
       -*) ;;
       up|down|list|attach) cmd=$1; shift ;;
       *)
-        echo "usage: dev [up] [--herdr] [flags] | dev down [flags] | dev list | dev attach <name>" >&2
+        echo "usage: dev [up] [flags] | dev down [flags] | dev list | dev attach <name>" >&2
         return 2
         ;;
     esac
@@ -419,20 +382,19 @@ dev() {
 ```
 
 `dev` with no arguments is `dev up`. Flags are forwarded as given: `dev --tunnel`
-is `devenv up --tunnel`, `dev --herdr` is `devenv up --herdr`, and `dev --quiet`
-is `devenv up --quiet`. `dev list` and `dev attach <name>` call `devenv list`
+is `devenv up --tunnel` and `dev --quiet` is `devenv up --quiet`. A flag
+`devenv up` does not know fails there. `dev list` and `dev attach <name>` call `devenv list`
 and `devenv attach`. `dev down` stops the current worktree. `dev down --all`
 stops every managed container. Any command name other than `up`, `down`,
 `list`, or `attach` prints usage and does not start or stop a container.
 
-## Herdr machines
+## Worktree containers
 
 Each git worktree has at most one dev container. `dev up` from anywhere inside
-a worktree starts it and opens an SSH login. `dev --herdr` starts it and saves
-it as a Herdr machine. The same worktree keeps the same machine the next time
-it starts: the SSH alias `devenv-<id>`, the loopback port, the host key, and
-the remote session `default` are fixed per worktree and stored in
-`~/.devenv/herdr/worktrees.json`.
+a worktree starts it and opens an SSH login. The same worktree keeps the same
+address the next time it starts: the SSH alias `devenv-<id>` and the loopback
+port are fixed per worktree and stored in `~/.devenv/login/worktrees.json`, and
+every container presents the host key kept in `~/.devenv/login`.
 
 - The machine id is `<repo>-<worktree>-<6 random chars>`, for example
   `env-root-a1b2c3` for the main checkout or `env-feature-c4d5e6` for
@@ -440,42 +402,21 @@ the remote session `default` are fixed per worktree and stored in
   `devenv-<id>`.
 - The repository root (the parent of the main `.git`) is mounted at
   `/workspace` and, when the path differs, at the same absolute path it has on
-  the Mac. Herdr panes start at `/workspace` for the main checkout and at
-  `/workspace/worktrees/<name>` for a linked worktree.
+  the Mac. The login from `dev up` and `dev attach` starts at `/workspace` for
+  the main checkout and at `/workspace/worktrees/<name>` for a linked worktree.
 - Linked worktrees must live at `<repo>/worktrees/<name>`. `dev up` elsewhere
   fails and names that directory. Add `worktrees/` to `.git/info/exclude` so
   the main checkout does not list them as untracked.
-- A submodule checkout uses the enclosing worktree's machine.
-- `sshd` is the container's main process. Closing an SSH login or the Herdr
-  client leaves the server and its panes running. `dev down` removes the
-  container; the Herdr profile, SSH alias, registry row, host key, and Herdr
-  volume stay, and the next `dev up` brings the same machine back.
-- `dev --herdr` registers the container with each Herdr client the Mac has:
-  the herdr TUI (`herdr` on `PATH`), the Herdr desktop app (`hc`, see below),
-  or both. Having only one of them is fine; the other is skipped. When neither
-  is installed, `dev --herdr` still succeeds and prints both `machine add`
-  lines to run later. Plain `dev` does not register a Herdr machine.
-- The container is also a machine for the Herdr desktop app. The image ships
-  `hc` (herdr-core), and `dev --herdr` runs `hc machine add devenv-<id> --name
-  <id>` when the Mac has `hc` on `PATH` or at `~/.local/bin/hc`. The
-  entrypoint starts the container's core from the worktree directory, which
-  is where the app opens new terminals on that machine, and restarts it when
-  it dies. The TUI and the app do not share terminals: a pane in one is not
-  visible in the other, but both run in the same container.
-- The container's core has an identity that lives on the per-worktree volume.
-  If that volume is removed, the app reports the machine as "a different core
-  answers there", and the next `dev --herdr` replaces the entry.
-- `dev --herdr` warns when the Mac's `hc` version differs from the container's.
-  Bump the pin with `scripts/update-herdr-core.sh` and rebuild, then `dev
-  down` and `dev up`. `hc machine update <id>` copies the Mac's `hc` into the
-  shared home instead; it works in a pinch, but the next image bump makes that
-  copy stale, so prefer the pin.
+- A submodule checkout uses the enclosing worktree's container.
+- `sshd` is the container's main process. Closing an SSH login leaves the
+  container running. `dev down` removes the container; the SSH alias, registry
+  row, and host key stay, and the next `dev up` brings the same alias back.
+- The alias works for any SSH client on the Mac, not only for `dev up` and
+  `dev attach`: `ssh devenv-<id>` reaches the container while it runs.
 - Rebuilding the image with `devenv setup` does not restart a running
   workspace container. The new image is used after `dev down` and `dev up`.
-- `devenv down --all --delete-data` removes the keys, the registry, the Herdr
-  volumes, and the managed include in `~/.ssh/config`. Saved Herdr profiles
-  then point at nothing; remove them with `herdr machine remove <id>` after
-  reading `herdr machine list`.
+- `devenv down --all --delete-data` removes the keys, the registry, and the
+  managed include in `~/.ssh/config`.
 
 ## Host State Layout
 
@@ -492,7 +433,7 @@ volume. The default layout is:
   ssh/
     id_ed25519
     id_ed25519.pub
-  herdr/
+  login/
     ssh_host_ed25519_key
     ssh_host_ed25519_key.pub
     id_ed25519.pub
@@ -504,11 +445,21 @@ volume. The default layout is:
     docker-caches.lock
 ```
 
-The Herdr client private key is `~/.ssh/devenv_herdr_ed25519`, outside
-`~/.devenv`. Only its public half is copied to `~/.devenv/herdr/id_ed25519.pub`. `~/.ssh/config`
+The login client private key is `~/.ssh/devenv_login_ed25519`, outside
+`~/.devenv`. Only its public half is copied to `~/.devenv/login/id_ed25519.pub`. `~/.ssh/config`
 gets a managed include block at the top that points at
-`~/.devenv/herdr/ssh_config`, where each worktree's `devenv-<id>` alias is
+`~/.devenv/login/ssh_config`, where each worktree's `devenv-<id>` alias is
 rendered.
+
+Earlier releases kept this state in another directory under `~/.devenv`, used
+another name for the client key, and marked the include block differently. The
+next `devenv setup` or `dev up` copies the registry, the host key,
+`known_hosts`, and the client key to the paths above and rewrites the include
+block where it is, so every alias keeps its port and its host key. The old
+directory and key are left in place: a container started before the upgrade
+still mounts that directory and reads its keys from it when it restarts. They
+are unused once every such container has been recreated with `dev down` and
+`dev up`. `cmd/devenv/migrate.go` names the old paths.
 
 Mount contract:
 
@@ -517,7 +468,7 @@ Mount contract:
   stored on a Linux Docker volume at `/var/lib/codex-sqlite` instead of that
   bind mount. A multi-gigabyte `logs_2.sqlite` on macOS virtiofs can stall TUI
   startup on "loading" the model for a long time.
-- `~/.devenv/gitconfig` and `~/.devenv/herdr` are mounted read-only under
+- `~/.devenv/gitconfig` and `~/.devenv/login` are mounted read-only under
   `/devenv`. Containers receive `GIT_CONFIG_GLOBAL=/devenv/gitconfig`. The
   entire state root is no longer mounted, so legacy proxy sockets under `run`
   are not exposed to new workspaces.
@@ -535,13 +486,6 @@ Mount contract:
   volume is mounted at `/var/lib/dagger` in the engine container only, never
   in a workspace.
 - The repository root of the current git worktree is mounted at `/workspace`.
-- `~/.devenv/home/.config/herdr`, `~/.devenv/home/.local/state/herdr`, and
-  `~/.devenv/home/.local/state/herdr-core` are symlinks onto the per-worktree
-  Herdr volume (`devenv-herdr-<id>`, mounted at `/var/lib/devenv/herdr`).
-  Herdr config, sockets, session state, and logs, and the herdr-core identity,
-  state, and socket, are per worktree. Other tool config under `~/.config`,
-  such as `gh` and `herdr-core`, stays shared. `XDG_CONFIG_HOME` and
-  `XDG_STATE_HOME` are never set.
 
 `~/.devenv/gitconfig` should include:
 
@@ -556,8 +500,8 @@ key at `~/.devenv/ssh/id_ed25519.pub` to GitHub or another Git host.
 
 ## GitHub CLI (`gh`)
 
-Run GitHub CLI commands in the SSH login that `dev` opens, or in a Herdr pane
-after `dev --herdr`. To authenticate with GitHub, run this in that session:
+Run GitHub CLI commands in the SSH login that `dev` opens. To authenticate
+with GitHub, run this in that session:
 
 ```sh
 gh auth login --hostname github.com --git-protocol ssh --web
@@ -697,7 +641,7 @@ machine with the default `~/.devenv`), next to the registries:
   runner moved out.
 
 Each workspace gets `DAGGER_ENGINE=tcp://devenv-dagger-<release>:1234`. The
-entrypoint sets it for SSH sessions and Herdr panes, so `dagger check` and Git
+entrypoint sets it for SSH sessions, so `dagger check` and Git
 hooks use the shared engine without an export. `container://` and
 `docker-container://` cannot work here: a workspace's Docker socket does not
 see the engine container.
@@ -809,8 +753,8 @@ custom allocation.
 ## `devenv down`
 
 `devenv down` removes the current git worktree's container and stops its tunnel
-container. The shared registries, the shared Dagger engine, engine data, other worktrees, the Herdr profile, the SSH alias, the
-registry row, the host key, and the Herdr volume stay. With no container
+container. The shared registries, the shared Dagger engine, engine data, other worktrees, the SSH alias, the
+registry row, and the host key stay. With no container
 running it succeeds. Outside a git worktree it fails. `devenv stop` does the
 same thing.
 
@@ -826,19 +770,15 @@ also idempotent: running it when no managed containers exist should succeed.
 - Do not remove the per-worktree Docker data volumes, the shared registry
   volumes, or the shared Dagger engine's state volume.
 - Do not delete `~/.devenv/ssh` or its keypair.
-- Do not delete `~/.devenv/herdr`: the host key, the worktree registry, and
-  the rendered SSH config are what keep each worktree on the same Herdr
-  machine. Do not remove the managed include in `~/.ssh/config`.
-- Do not remove the per-worktree Herdr volumes or saved Herdr profiles. Saved
-  machines, in the TUI and in the desktop app, go offline and come back on
-  the next `dev up`. The volume also holds the herdr-core identity the app
-  pins; removing it makes the app's entry unusable until `dev --herdr` replaces it.
+- Do not delete `~/.devenv/login`: the host key, the worktree registry, and
+  the rendered SSH config are what keep each worktree on the same SSH alias,
+  port, and host key. Do not remove the managed include in `~/.ssh/config`.
 - Do not remove the generated zshrc block.
 - Do not remove the dev image unless a separate explicit prune command or flag
   is added.
 
 `devenv down --all --delete-data` is the only command that removes `~/.devenv`,
-the Herdr volumes, Docker engine/registry volumes, the Dagger engine's state volume, and the include block. `--delete-data` without `--all` is
+Docker engine/registry volumes, per-worktree volumes left by earlier releases, the Dagger engine's state volume, and the include block. `--delete-data` without `--all` is
 an error.
 
 The next `devenv setup` or launcher command should be able to recreate runtime
@@ -848,7 +788,7 @@ containers without forcing the user to re-authenticate tools.
 
 The dev image includes Go, Rust, Node 24, Python with pip/venv, Lua, Luau,
 Codex CLI, Claude Code CLI, Gemini CLI, Grok Build CLI, Cursor CLI, Homebrew,
-Git 2.55.0, Git LFS, OpenSSH client and server, tini, GitHub CLI (`gh`), Stripe CLI (`stripe`), herdr, herdr-core (`hc`), Google Cloud CLI (`gcloud`),
+Git 2.55.0, Git LFS, OpenSSH client and server, tini, GitHub CLI (`gh`), Stripe CLI (`stripe`), Google Cloud CLI (`gcloud`),
 kubectl, Dagger CLI (`dagger`, behind the shared-engine wrapper), `gke-gcloud-auth-plugin`, Modal CLI, Blender CLI, `ping`, jq,
 ripgrep (`rg`), `tree`, GNU `time` (`/usr/bin/time`), `less`, `pkg-config`, zip/unzip, pnpm, Bazelisk with
 Bazel 9.2.0 pre-cached, PostgreSQL, ffmpeg, ImageMagick, pandoc, WeasyPrint,
@@ -1078,7 +1018,7 @@ source ~/.zshrc
 ```
 
 Allow setup to rebuild the workspace image so public metadata reaches new SSH
-and Herdr sessions. Put the restricted account API token in
+sessions. Put the restricted account API token in
 `~/.config/devenv-secrets/cloudflare-api-token`, outside all workspace mounts,
 then configure and start from your test checkout **on the Mac**:
 
