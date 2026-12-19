@@ -457,9 +457,12 @@ next `devenv setup` or `dev up` copies the registry, the host key,
 `known_hosts`, and the client key to the paths above and rewrites the include
 block where it is, so every alias keeps its port and its host key. The old
 directory and key are left in place: a container started before the upgrade
-still mounts that directory and reads its keys from it when it restarts. They
-are unused once every such container has been recreated with `dev down` and
-`dev up`. `cmd/devenv/migrate.go` names the old paths.
+still mounts that directory and reads its keys from it when it restarts. Once
+every such container has been recreated with `dev down` and `dev up`, nothing
+mounts them and they can be deleted. Until they are deleted, a file removed
+from the paths above is copied from them again on the next `devenv setup` or
+`dev up`. To replace the client key, delete the old one as well.
+`cmd/devenv/migrate.go` names the old paths.
 
 Mount contract:
 
