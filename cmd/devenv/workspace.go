@@ -22,8 +22,8 @@ const (
 	labelWorktreeGitDir = "com.aduermael.env.devenv.worktree-gitdir"
 	labelMachineID      = "com.aduermael.env.devenv.machine-id"
 
-	sshConfigStartMarker = "# >>> devenv herdr >>>"
-	sshConfigEndMarker   = "# <<< devenv herdr <<<"
+	sshConfigStartMarker = "# >>> devenv login >>>"
+	sshConfigEndMarker   = "# <<< devenv login <<<"
 
 	registryVersion = 1
 	portRangeStart  = 43100
@@ -33,8 +33,7 @@ const (
 
 	containerSSHPort     = "22"
 	containerWorkspace   = "/workspace"
-	herdrVolumeTarget    = "/var/lib/devenv/herdr"
-	herdrRemoteSession   = "default"
+	containerLoginDir    = "/devenv/login"
 	readyCheckTimeout    = 120 * time.Second
 	defaultContainerUser = "dev"
 )
@@ -55,8 +54,9 @@ type worktree struct {
 	Name string
 }
 
-// PaneDir is where Herdr panes start inside the container.
-func (wt worktree) PaneDir() string {
+// ContainerDir is the checkout's path inside the container. SSH logins start
+// there.
+func (wt worktree) ContainerDir() string {
 	if wt.Name == "" {
 		return containerWorkspace
 	}
@@ -297,11 +297,7 @@ func containerName(id string) string {
 	return "devenv-" + id
 }
 
-func herdrVolumeName(id string) string {
-	return "devenv-herdr-" + id
-}
-
-// registry is ~/.devenv/herdr/worktrees.json.
+// registry is ~/.devenv/login/worktrees.json.
 type registry struct {
 	Version   int                        `json:"version"`
 	Worktrees map[string]*worktreeRecord `json:"worktrees"`
@@ -314,16 +310,18 @@ type worktreeRecord struct {
 	GitCommonDir string `json:"git_common_dir"`
 }
 
-func herdrDir(cfg config) string {
-	return filepath.Join(cfg.Root, "herdr")
+// loginDir holds the worktree registry and the SSH material for logging in to
+// the containers. It is mounted read-only in every container.
+func loginDir(cfg config) string {
+	return filepath.Join(cfg.Root, "login")
 }
 
 func registryPath(cfg config) string {
-	return filepath.Join(herdrDir(cfg), "worktrees.json")
+	return filepath.Join(loginDir(cfg), "worktrees.json")
 }
 
 func registryLockPath(cfg config) string {
-	return filepath.Join(herdrDir(cfg), "worktrees.lock")
+	return filepath.Join(loginDir(cfg), "worktrees.lock")
 }
 
 func loadRegistry(path string) (*registry, error) {
@@ -462,73 +460,73 @@ func proxyPortReserved(cfg config) map[int]bool {
 
 // SSH material on the Mac.
 
-func herdrClientKeyPath(cfg config) string {
-	return filepath.Join(cfg.UserSSHDir, "devenv_herdr_ed25519")
+func loginClientKeyPath(cfg config) string {
+	return filepath.Join(cfg.UserSSHDir, "devenv_login_ed25519")
 }
 
-func herdrHostKeyPath(cfg config) string {
-	return filepath.Join(herdrDir(cfg), "ssh_host_ed25519_key")
+func loginHostKeyPath(cfg config) string {
+	return filepath.Join(loginDir(cfg), "ssh_host_ed25519_key")
 }
 
-func herdrAuthorizedKeyPath(cfg config) string {
-	return filepath.Join(herdrDir(cfg), "id_ed25519.pub")
+func loginAuthorizedKeyPath(cfg config) string {
+	return filepath.Join(loginDir(cfg), "id_ed25519.pub")
 }
 
-func herdrSSHConfigPath(cfg config) string {
-	return filepath.Join(herdrDir(cfg), "ssh_config")
+func loginSSHConfigPath(cfg config) string {
+	return filepath.Join(loginDir(cfg), "ssh_config")
 }
 
-func herdrKnownHostsPath(cfg config) string {
-	return filepath.Join(herdrDir(cfg), "known_hosts")
+func loginKnownHostsPath(cfg config) string {
+	return filepath.Join(loginDir(cfg), "known_hosts")
 }
 
 func userSSHConfigPath(cfg config) string {
 	return filepath.Join(cfg.UserSSHDir, "config")
 }
 
-// ensureHerdrKeys creates the client key and the container host key once.
+// ensureLoginKeys creates the client key and the container host key once.
 // Existing keys are never replaced.
-func ensureHerdrKeys(cfg config, stdout, stderr io.Writer, keygen func(privateKey string) error) error {
+func ensureLoginKeys(cfg config, stdout, stderr io.Writer, keygen func(privateKey string) error) error {
 	if err := os.MkdirAll(cfg.UserSSHDir, 0o700); err != nil {
 		return fmt.Errorf("create %s: %w", cfg.UserSSHDir, err)
 	}
-	if err := os.MkdirAll(herdrDir(cfg), 0o700); err != nil {
-		return fmt.Errorf("create %s: %w", herdrDir(cfg), err)
+	if err := os.MkdirAll(loginDir(cfg), 0o700); err != nil {
+		return fmt.Errorf("create %s: %w", loginDir(cfg), err)
 	}
 
-	clientKey := herdrClientKeyPath(cfg)
+	clientKey := loginClientKeyPath(cfg)
 	if !fileExists(clientKey) {
 		if err := keygen(clientKey); err != nil {
-			return fmt.Errorf("generate Herdr client key: %w", err)
+			return fmt.Errorf("generate login client key: %w", err)
 		}
-		status(cfg, stdout, "create: Herdr client key %s", displayPath(clientKey))
+		status(cfg, stdout, "create: login client key %s", displayPath(clientKey))
 	} else {
-		status(cfg, stdout, "ok: Herdr client key exists")
+		status(cfg, stdout, "ok: login client key exists")
 	}
 	if err := os.Chmod(clientKey, 0o600); err != nil {
-		return fmt.Errorf("chmod Herdr client key: %w", err)
+		return fmt.Errorf("chmod login client key: %w", err)
 	}
 	if !fileExists(clientKey + ".pub") {
-		return fmt.Errorf("Herdr client public key %s.pub is missing; move the private key aside to regenerate both", clientKey)
+		return fmt.Errorf("login client public key %s.pub is missing; move the private key aside to regenerate both", clientKey)
 	}
-	if err := copyFile(clientKey+".pub", herdrAuthorizedKeyPath(cfg), 0o644); err != nil {
-		return fmt.Errorf("install Herdr authorized key: %w", err)
+	if err := copyFile(clientKey+".pub", loginAuthorizedKeyPath(cfg), 0o644); err != nil {
+		return fmt.Errorf("install login authorized key: %w", err)
 	}
 
-	hostKey := herdrHostKeyPath(cfg)
+	hostKey := loginHostKeyPath(cfg)
 	if !fileExists(hostKey) {
 		if err := keygen(hostKey); err != nil {
-			return fmt.Errorf("generate Herdr host key: %w", err)
+			return fmt.Errorf("generate container host key: %w", err)
 		}
-		status(cfg, stdout, "create: Herdr host key")
+		status(cfg, stdout, "create: container host key")
 	} else {
-		status(cfg, stdout, "ok: Herdr host key exists")
+		status(cfg, stdout, "ok: container host key exists")
 	}
 	if err := os.Chmod(hostKey, 0o600); err != nil {
-		return fmt.Errorf("chmod Herdr host key: %w", err)
+		return fmt.Errorf("chmod container host key: %w", err)
 	}
 	if !fileExists(hostKey + ".pub") {
-		return fmt.Errorf("Herdr host public key %s.pub is missing; move the private key aside to regenerate both", hostKey)
+		return fmt.Errorf("container host public key %s.pub is missing; move the private key aside to regenerate both", hostKey)
 	}
 	return nil
 }
@@ -538,7 +536,7 @@ func sshKeygen(privateKey string) error {
 	if err != nil {
 		return errors.New("ssh-keygen not found")
 	}
-	cmd := exec.Command(bin, "-q", "-t", "ed25519", "-N", "", "-C", "devenv-herdr", "-f", privateKey)
+	cmd := exec.Command(bin, "-q", "-t", "ed25519", "-N", "", "-C", "devenv-login", "-f", privateKey)
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
@@ -547,7 +545,7 @@ func sshKeygen(privateKey string) error {
 	return nil
 }
 
-// renderSSHConfig produces ~/.devenv/herdr/ssh_config from the registry.
+// renderSSHConfig produces ~/.devenv/login/ssh_config from the registry.
 func renderSSHConfig(user, identityFile, knownHosts string, records []worktreeRecord) string {
 	var b strings.Builder
 	b.WriteString("# Managed by devenv. Rewritten on every dev up.\n")
@@ -569,7 +567,7 @@ func renderSSHConfig(user, identityFile, knownHosts string, records []worktreeRe
 func sshIncludeBlock(cfg config) string {
 	return strings.Join([]string{
 		sshConfigStartMarker,
-		"Include " + herdrSSHConfigPath(cfg),
+		"Include " + loginSSHConfigPath(cfg),
 		sshConfigEndMarker,
 		"",
 	}, "\n")
@@ -639,15 +637,16 @@ func removeBlock(text, startMarker, endMarker string) (string, bool, error) {
 	return text[:found.start] + text[found.blankEnd:], true, nil
 }
 
-// writeSSHConfigs renders ~/.devenv/herdr/ssh_config and installs the include
-// block at the top of ~/.ssh/config.
+// writeSSHConfigs renders ~/.devenv/login/ssh_config and installs the include
+// block at the top of ~/.ssh/config. A block an earlier release wrote is
+// rewritten where it is.
 func writeSSHConfigs(cfg config, reg *registry, stdout io.Writer) error {
-	content := renderSSHConfig(cfg.ContainerUser, herdrClientKeyPath(cfg), herdrKnownHostsPath(cfg), reg.sortedRecords())
-	if err := os.MkdirAll(herdrDir(cfg), 0o700); err != nil {
-		return fmt.Errorf("create %s: %w", herdrDir(cfg), err)
+	content := renderSSHConfig(cfg.ContainerUser, loginClientKeyPath(cfg), loginKnownHostsPath(cfg), reg.sortedRecords())
+	if err := os.MkdirAll(loginDir(cfg), 0o700); err != nil {
+		return fmt.Errorf("create %s: %w", loginDir(cfg), err)
 	}
-	if err := os.WriteFile(herdrSSHConfigPath(cfg), []byte(content), 0o600); err != nil {
-		return fmt.Errorf("write %s: %w", herdrSSHConfigPath(cfg), err)
+	if err := os.WriteFile(loginSSHConfigPath(cfg), []byte(content), 0o600); err != nil {
+		return fmt.Errorf("write %s: %w", loginSSHConfigPath(cfg), err)
 	}
 
 	if err := os.MkdirAll(cfg.UserSSHDir, 0o700); err != nil {
@@ -658,18 +657,22 @@ func writeSSHConfigs(cfg config, reg *registry, stdout io.Writer) error {
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("read %s: %w", path, err)
 	}
-	next, changed, err := upsertTopBlock(string(data), sshConfigStartMarker, sshConfigEndMarker, sshIncludeBlock(cfg))
+	text, adopted, err := adoptLegacySSHInclude(string(data), sshIncludeBlock(cfg))
 	if err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
-	if !changed {
+	next, changed, err := upsertTopBlock(text, sshConfigStartMarker, sshConfigEndMarker, sshIncludeBlock(cfg))
+	if err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	if !changed && !adopted {
 		status(cfg, stdout, "ok: ssh config include is current")
 		return nil
 	}
 	if err := os.WriteFile(path, []byte(next), 0o644); err != nil {
 		return fmt.Errorf("write %s: %w", path, err)
 	}
-	status(cfg, stdout, "update: Herdr include in %s", displayPath(path))
+	status(cfg, stdout, "update: devenv include in %s", displayPath(path))
 	return nil
 }
 
@@ -686,13 +689,17 @@ func removeSSHInclude(cfg config, stdout io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
-	if !changed {
+	next, legacy, err := removeLegacySSHInclude(next)
+	if err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	if !changed && !legacy {
 		return nil
 	}
 	if err := os.WriteFile(path, []byte(next), 0o644); err != nil {
 		return fmt.Errorf("write %s: %w", path, err)
 	}
-	status(cfg, stdout, "remove: Herdr include from %s", displayPath(path))
+	status(cfg, stdout, "remove: devenv include from %s", displayPath(path))
 	return nil
 }
 
@@ -714,7 +721,6 @@ func workspaceRunArgs(cfg config, wt worktree, rec worktreeRecord, uid, gid int)
 		"--label", engineLabel + "=" + engineVersion,
 		"--network", cacheNetwork(cfg),
 		"-p", net.JoinHostPort("127.0.0.1", strconv.Itoa(rec.Port)) + ":" + containerSSHPort,
-		"-e", "DEVENV_PANE_CWD=" + wt.PaneDir(),
 		"-e", "LOCAL_USER_ID=" + strconv.Itoa(uid),
 		"-e", "LOCAL_GROUP_ID=" + strconv.Itoa(gid),
 		"-e", "LOCAL_USER_NAME=" + cfg.ContainerUser,
@@ -741,34 +747,15 @@ func workspaceRunArgs(cfg config, wt worktree, rec worktreeRecord, uid, gid int)
 	}
 	args = append(args,
 		"--mount", "type=bind,source="+filepath.Join(cfg.Root, "gitconfig")+",target=/devenv/gitconfig,readonly",
-		"--mount", "type=bind,source="+filepath.Join(cfg.Root, "herdr")+",target=/devenv/herdr,readonly",
+		"--mount", "type=bind,source="+loginDir(cfg)+",target="+containerLoginDir+",readonly",
 		"--mount", "type=volume,source="+engineVolume(cfg, rec.ID)+",target="+engineDataPath,
 		"--mount", "type=bind,source="+filepath.Join(cfg.Root, "home")+",target=/home/"+cfg.ContainerUser,
 		"--mount", "type=bind,source="+filepath.Join(cfg.Root, "ssh")+",target=/home/"+cfg.ContainerUser+"/.ssh",
-		"--mount", "type=volume,source="+herdrVolumeName(rec.ID)+",target="+herdrVolumeTarget,
 		"--mount", "type=volume,source="+codexSqliteVolumeName(cfg)+",target="+codexSqliteHome,
 		"-e", "CODEX_SQLITE_HOME="+codexSqliteHome,
 		cfg.Image,
 	)
 	return args
-}
-
-func ensureHerdrVolume(ctx context.Context, cfg config, id string) error {
-	if _, err := dockerOutput(ctx, "volume", "inspect", herdrVolumeName(id)); err == nil {
-		return nil
-	} else if !isDockerNotFound(err) {
-		return fmt.Errorf("inspect Herdr volume: %w", err)
-	}
-	if _, err := dockerOutput(ctx, "volume", "create",
-		"--label", labelManaged+"=true",
-		"--label", labelRole+"=herdr",
-		"--label", labelRoot+"="+cfg.Root,
-		"--label", labelMachineID+"="+id,
-		herdrVolumeName(id),
-	); err != nil {
-		return fmt.Errorf("create Herdr volume: %w", err)
-	}
-	return nil
 }
 
 // findWorktreeContainer returns the workspace container labeled for this worktree and
@@ -806,12 +793,9 @@ func ownsWorktree(info containerInspect, cfg config, wt worktree) bool {
 }
 
 func up(ctx context.Context, cfg config, stdout, stderr io.Writer) error {
-	login, register, err := startWorkspace(ctx, cfg, stdout, stderr)
+	login, err := startWorkspace(ctx, cfg, stdout, stderr)
 	if err != nil {
 		return err
-	}
-	if register {
-		return nil
 	}
 	// The tunnel lock is released when startWorkspace returns, before this
 	// login. Another up, down, or worktree can take it while ssh is open.
@@ -820,48 +804,51 @@ func up(ctx context.Context, cfg config, stdout, stderr io.Writer) error {
 
 // startWorkspace brings the worktree container up and returns before any
 // interactive SSH login. The tunnel lock is held only for this call.
-func startWorkspace(ctx context.Context, cfg config, stdout, stderr io.Writer) (login []string, register bool, err error) {
+func startWorkspace(ctx context.Context, cfg config, stdout, stderr io.Writer) (login []string, err error) {
 	if err = ensureMacOS(); err != nil {
-		return nil, false, err
+		return nil, err
 	}
 	cwd, err := os.Getwd()
 	if err != nil {
-		return nil, false, err
+		return nil, err
 	}
 	wt, err := resolveWorktree(cwd)
 	if err != nil {
-		return nil, false, err
+		return nil, err
 	}
 	if err = validateConfiguredTunnelPaths(cfg, &wt); err != nil {
-		return nil, false, err
+		return nil, err
 	}
 	unlockTunnels, err := lockTunnels()
 	if err != nil {
-		return nil, false, err
+		return nil, err
 	}
 	defer unlockTunnels()
 	status(cfg, stdout, "check: Docker CLI and daemon")
 	if err = dockerCheck(ctx); err != nil {
-		return nil, false, err
+		return nil, err
 	}
 	if err = ensureLayout(cfg, stdout); err != nil {
-		return nil, false, err
+		return nil, err
 	}
 	if err = ensureGitconfig(cfg, stdout); err != nil {
-		return nil, false, err
+		return nil, err
 	}
 	if err = ensureSSH(cfg, stdout, stderr); err != nil {
-		return nil, false, err
+		return nil, err
 	}
-	if err = ensureHerdrKeys(cfg, stdout, stderr, sshKeygen); err != nil {
-		return nil, false, err
+	if err = migrateLegacyState(cfg, stdout); err != nil {
+		return nil, err
+	}
+	if err = ensureLoginKeys(cfg, stdout, stderr, sshKeygen); err != nil {
+		return nil, err
 	}
 	cfg.DaggerVersion, err = requireEngineImage(ctx, cfg)
 	if err != nil {
-		return nil, false, err
+		return nil, err
 	}
 	if err = ensureDockerCaches(ctx, cfg, stdout); err != nil {
-		return nil, false, err
+		return nil, err
 	}
 	// A Dagger problem must not keep a workspace from starting. The dagger
 	// wrapper in the workspace reports the engine when it is used.
@@ -872,13 +859,13 @@ func startWorkspace(ctx context.Context, cfg config, stdout, stderr io.Writer) (
 
 	cfg.PublicTunnel, err = prepareTunnel(ctx, cfg, wt)
 	if err != nil {
-		return nil, false, err
+		return nil, err
 	}
 
 	rec, created, err := ensureWorkspaceContainer(ctx, cfg, wt, stdout, stderr)
 	if err != nil {
 		_ = stopWorktreeTunnel(ctx, cfg, wt)
-		return nil, false, err
+		return nil, err
 	}
 
 	if created {
@@ -889,32 +876,22 @@ func startWorkspace(ctx context.Context, cfg config, stdout, stderr io.Writer) (
 			notice(stderr, "inspect it with: docker logs %s", name)
 			_ = stopAndRemoveContainer(ctx, name)
 			_ = stopWorktreeTunnel(ctx, cfg, wt)
-			return nil, false, fmt.Errorf("workspace container %s is not reachable; it was removed", name)
+			return nil, fmt.Errorf("workspace container %s is not reachable; it was removed", name)
 		}
 	}
 
-	login, register = sessionPlan(cfg, rec)
-	if register {
-		home, homeErr := os.UserHomeDir()
-		if homeErr != nil {
-			home = ""
-		}
-		herdrBin, _ := exec.LookPath("herdr")
-		hcBin, _ := lookupHC(exec.LookPath, home)
-		registerHerdrMachines(ctx, cfg, rec.ID, herdrBin, hcBin, stdout, stderr)
-	}
 	status(cfg, stdout, "✅ Environment ready: %s (%s)", containerName(rec.ID), wt.CheckoutPath)
 	if cfg.PublicTunnel != nil {
 		fmt.Fprintf(stdout, "Public app: https://%s\nFiles: https://%s\n", cfg.PublicTunnel.appHost(), cfg.PublicTunnel.filesHost())
 	}
-	return login, register, nil
+	return sshLoginArgs(cfg, rec), nil
 }
 
 // ensureWorkspaceContainer runs the create-or-attach decision under the
 // registry lock. It reports whether a container was created.
 func ensureWorkspaceContainer(ctx context.Context, cfg config, wt worktree, stdout, stderr io.Writer) (worktreeRecord, bool, error) {
-	if err := os.MkdirAll(herdrDir(cfg), 0o700); err != nil {
-		return worktreeRecord{}, false, fmt.Errorf("create %s: %w", herdrDir(cfg), err)
+	if err := os.MkdirAll(loginDir(cfg), 0o700); err != nil {
+		return worktreeRecord{}, false, fmt.Errorf("create %s: %w", loginDir(cfg), err)
 	}
 	unlock, err := lockFile(registryLockPath(cfg))
 	if err != nil {
@@ -985,10 +962,6 @@ func ensureWorkspaceContainer(ctx context.Context, cfg config, wt worktree, stdo
 		return worktreeRecord{}, false, fmt.Errorf("port %d for %s is busy", rec.Port, name)
 	}
 
-	if err := ensureHerdrVolume(ctx, cfg, rec.ID); err != nil {
-		return worktreeRecord{}, false, err
-	}
-
 	if err := ensureEngineVolume(ctx, cfg, rec.ID); err != nil {
 		return worktreeRecord{}, false, err
 	}
@@ -1034,8 +1007,8 @@ func stop(ctx context.Context, cfg config, stdout, stderr io.Writer) error {
 		return err
 	}
 
-	if err := os.MkdirAll(herdrDir(cfg), 0o700); err != nil {
-		return fmt.Errorf("create %s: %w", herdrDir(cfg), err)
+	if err := os.MkdirAll(loginDir(cfg), 0o700); err != nil {
+		return fmt.Errorf("create %s: %w", loginDir(cfg), err)
 	}
 	unlock, err := lockFile(registryLockPath(cfg))
 	if err != nil {
@@ -1088,146 +1061,7 @@ func waitForSSH(ctx context.Context, cfg config, id string, timeout time.Duratio
 	}
 }
 
-// Herdr registration.
-
-type herdrMachine struct {
-	ID      string `json:"id"`
-	Label   string `json:"label"`
-	Target  string `json:"target"`
-	Session string `json:"session"`
-	Enabled bool   `json:"enabled"`
-}
-
-func herdrMachineAddArgs(id string) []string {
-	return []string{"machine", "add", containerName(id), "--label", id, "--remote-session", herdrRemoteSession}
-}
-
-func herdrMachineRegistered(machines []herdrMachine, id string) bool {
-	for _, m := range machines {
-		if m.Target == containerName(id) {
-			return true
-		}
-	}
-	return false
-}
-
-// registerHerdrMachines saves the container in whichever Herdr clients the
-// Mac has: the TUI (herdr), the desktop app (hc), or both. An empty path
-// means that client is not installed. It never fails dev up: the container
-// stays up and, when neither client is installed, the user gets both
-// commands.
-func registerHerdrMachines(ctx context.Context, cfg config, id, herdrBin, hcBin string, stdout, stderr io.Writer) {
-	if herdrBin == "" && hcBin == "" {
-		notice(stderr, "Herdr is not installed on this Mac; install the Herdr app or the herdr TUI from https://herdr.dev, then register the container:")
-		notice(stderr, "  app: hc %s", strings.Join(hcMachineAddArgs(id), " "))
-		notice(stderr, "  TUI: herdr %s", strings.Join(herdrMachineAddArgs(id), " "))
-		return
-	}
-	if herdrBin != "" {
-		ensureHerdrMachine(ctx, cfg, herdrBin, id, stdout, stderr)
-	} else {
-		status(cfg, stdout, "skip: herdr (TUI) is not installed on this Mac")
-	}
-	if hcBin != "" {
-		ensureHCMachine(ctx, cfg, hcBin, id, stdout, stderr)
-	} else {
-		status(cfg, stdout, "skip: hc (Herdr app) is not installed on this Mac")
-	}
-}
-
-// ensureHerdrMachine registers the container as a saved Herdr TUI machine.
-func ensureHerdrMachine(ctx context.Context, cfg config, herdrBin, id string, stdout, stderr io.Writer) {
-	addLine := "herdr " + strings.Join(herdrMachineAddArgs(id), " ")
-	out, err := exec.CommandContext(ctx, herdrBin, "machine", "list", "--json").Output()
-	if err == nil {
-		var machines []herdrMachine
-		if jsonErr := json.Unmarshal(out, &machines); jsonErr == nil && herdrMachineRegistered(machines, id) {
-			status(cfg, stdout, "ok: Herdr machine %s is saved", id)
-			return
-		}
-	}
-
-	status(cfg, stdout, "register: Herdr machine %s", id)
-	if localOut, remoteOut := versionOutputs(ctx, cfg, herdrBin, "herdr", id); !versionsMatch(localOut, remoteOut, "herdr") {
-		notice(stderr, "if Herdr offers to install a server into ~/.local/bin, answer no: the image already ships herdr, bump HERDR_VERSION with scripts/update-herdr.sh in the env repo instead")
-	}
-	if err := runOnTerminal(ctx, herdrBin, herdrMachineAddArgs(id)...); err != nil {
-		notice(stderr, "herdr machine add failed: %v", err)
-		notice(stderr, "the container is up; register it with:")
-		notice(stderr, "  %s", addLine)
-	}
-}
-
-// versionOutputs returns `<name> --version` from the Mac binary and from
-// the container, or "" for one that can't be read. It asks the container
-// over the same SSH alias machine add uses, so it sees the binary the dev
-// user's login PATH resolves (including one an earlier add installed under
-// ~/.local/bin), not what docker exec's root shell finds. It also asks the
-// container directly because the version a Mac client last saw in its
-// machine list is stale right after a rebuild.
-func versionOutputs(ctx context.Context, cfg config, localBin, name, id string) (localOut, remoteOut string) {
-	if out, err := exec.CommandContext(ctx, localBin, "--version").Output(); err == nil {
-		localOut = string(out)
-	}
-	if out, err := exec.CommandContext(ctx, "ssh",
-		"-F", userSSHConfigPath(cfg),
-		"-o", "BatchMode=yes",
-		"-o", "ConnectTimeout=3",
-		containerName(id), name, "--version").Output(); err == nil {
-		remoteOut = string(out)
-	}
-	return localOut, remoteOut
-}
-
-// versionsMatch reports whether both `<name> --version` outputs carry a
-// release and it is the same one. Only then can machine add have nothing to
-// install or copy, so the warning before it is skipped.
-func versionsMatch(localOut, remoteOut, name string) bool {
-	local := releaseFromVersion(localOut, name)
-	return local != "" && local == releaseFromVersion(remoteOut, name)
-}
-
-// releaseFromVersion reads the release out of `<name> --version` output
-// ("herdr 0.9.5"). Only the first line counts; later lines may carry build
-// details. A first line without the "<name> " prefix is not a version, so
-// it gives "".
-func releaseFromVersion(output, name string) string {
-	line, _, _ := strings.Cut(strings.TrimSpace(output), "\n")
-	release, ok := strings.CutPrefix(strings.TrimSpace(line), name+" ")
-	if !ok {
-		return ""
-	}
-	return strings.TrimSpace(release)
-}
-
-func terminalFile(file *os.File) bool {
-	info, err := file.Stat()
-	return err == nil && info.Mode()&os.ModeCharDevice != 0
-}
-
 // notice writes a line the user must act on. It ignores --quiet.
 func notice(stderr io.Writer, format string, args ...any) {
 	fmt.Fprintf(stderr, format+"\n", args...)
-}
-
-// removeHerdrVolumes removes the per-worktree Herdr volumes for this root.
-func removeHerdrVolumes(ctx context.Context, cfg config, stdout io.Writer) error {
-	out, err := dockerOutput(ctx, "volume", "ls", "-q",
-		"--filter", "label="+labelManaged+"=true",
-		"--filter", "label="+labelRole+"=herdr",
-		"--filter", "label="+labelRoot+"="+cfg.Root,
-	)
-	if err != nil {
-		return fmt.Errorf("list Herdr volumes: %w", err)
-	}
-	names := strings.Fields(out)
-	if len(names) == 0 {
-		return nil
-	}
-	status(cfg, stdout, "remove: %d Herdr volume(s)", len(names))
-	args := append([]string{"volume", "rm"}, names...)
-	if _, err := dockerOutput(ctx, args...); err != nil {
-		return fmt.Errorf("remove Herdr volumes: %w", err)
-	}
-	return nil
 }

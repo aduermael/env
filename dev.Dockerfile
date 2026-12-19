@@ -380,7 +380,7 @@ RUN set -eux; \
     find "${BAZELISK_HOME}" -type d -exec chmod g+s {} +
 
 # Blender is large and slow-moving. Keep it with the expensive runtimes so
-# assistant CLI, gcloud, kubectl, Dagger CLI, Terraform, and herdr bumps do not rebuild it. Upstream publishes
+# assistant CLI, gcloud, kubectl, Dagger CLI, and Terraform bumps do not rebuild it. Upstream publishes
 # linux-x64 only; arm64 uses an unofficial portable Rocky Linux 8 build.
 ARG BLENDER_VERSION=5.2.1
 ARG BLENDER_SHA256_AMD64=a31f524fa99a527d3d52b7f5aaa68c34e1a19d5a1c9473f79c5cc610fd5b10e9
@@ -656,64 +656,8 @@ RUN set -eux; \
     printf '%s\n' "${terraform_ver_out}"; \
     printf '%s\n' "${terraform_ver_out}" | grep -F "Terraform v${TERRAFORM_VERSION}"
 
-# herdr is pinned to a concrete stable release. Keep this layer after
-# Terraform so version bumps only rebuild this install and the cheap final
-# setup. The archives are the static Linux binaries named by the herdr.dev
-# release manifest.
-ARG HERDR_VERSION=0.9.5
-ARG HERDR_SHA256_AMD64=14d9e8bc8b4a9e0118d77c32266f76d461f09b40342eb23752960bd89f59929d
-ARG HERDR_SHA256_ARM64=17d7536f2da50859523680ef279dffcac8e4a235f4e46fe8da6c2ec44141897c
-RUN set -eux; \
-    image_arch="${TARGETARCH:-$(dpkg --print-architecture)}"; \
-    case "${image_arch}" in \
-        amd64|x86_64) herdr_target="linux-x86_64"; herdr_sha256="${HERDR_SHA256_AMD64}" ;; \
-        arm64|aarch64) herdr_target="linux-aarch64"; herdr_sha256="${HERDR_SHA256_ARM64}" ;; \
-        *) echo "Unsupported image architecture for herdr: ${image_arch}" >&2; exit 1 ;; \
-    esac; \
-    herdr_file="herdr-${herdr_target}"; \
-    curl -fsSL "https://github.com/herdrdev/herdr/releases/download/v${HERDR_VERSION}/${herdr_file}" -o "/tmp/${herdr_file}"; \
-    echo "${herdr_sha256}  /tmp/${herdr_file}" | sha256sum -c -; \
-    install -m 0755 "/tmp/${herdr_file}" /usr/local/bin/herdr; \
-    rm "/tmp/${herdr_file}"; \
-    test -x /usr/local/bin/herdr; \
-    hash -r; \
-    test "$(command -v herdr)" = "/usr/local/bin/herdr"; \
-    herdr_ver_out="$(herdr --version)"; \
-    printf '%s\n' "${herdr_ver_out}"; \
-    printf '%s\n' "${herdr_ver_out}" | grep -Fx "herdr ${HERDR_VERSION}"
-
-# herdr-core (hc) is the server the Herdr desktop app talks to. It is pinned
-# the same way, right after herdr. The release manifest at
-# releases.herdr.dev/core/<version>/manifest.json publishes the archive
-# digests. The archive holds the static binary plus two license files; only
-# the binary is installed, with the hc symlink beside it.
-ARG HERDR_CORE_VERSION=0.1.23
-ARG HERDR_CORE_SHA256_AMD64=c2779a183d8dae5183e08a3492b7fcb24e95d5da26386428365a884a9c02066d
-ARG HERDR_CORE_SHA256_ARM64=7ea2d4a3ed1d5b8b93331f72666aabf6e219dc73c1791a84ab4ff4a6ef93483d
-RUN set -eux; \
-    image_arch="${TARGETARCH:-$(dpkg --print-architecture)}"; \
-    case "${image_arch}" in \
-        amd64|x86_64) herdr_core_target="linux-x86_64"; herdr_core_sha256="${HERDR_CORE_SHA256_AMD64}" ;; \
-        arm64|aarch64) herdr_core_target="linux-aarch64"; herdr_core_sha256="${HERDR_CORE_SHA256_ARM64}" ;; \
-        *) echo "Unsupported image architecture for herdr-core: ${image_arch}" >&2; exit 1 ;; \
-    esac; \
-    herdr_core_file="herdr-core-${herdr_core_target}.tar.gz"; \
-    curl -fsSL "https://releases.herdr.dev/core/${HERDR_CORE_VERSION}/${herdr_core_file}" -o "/tmp/${herdr_core_file}"; \
-    echo "${herdr_core_sha256}  /tmp/${herdr_core_file}" | sha256sum -c -; \
-    mkdir -p /tmp/herdr-core; \
-    tar -xzf "/tmp/${herdr_core_file}" -C /tmp/herdr-core herdr-core; \
-    install -m 0755 /tmp/herdr-core/herdr-core /usr/local/bin/herdr-core; \
-    ln -sfn herdr-core /usr/local/bin/hc; \
-    rm -rf /tmp/herdr-core "/tmp/${herdr_core_file}"; \
-    test -x /usr/local/bin/herdr-core; \
-    hash -r; \
-    test "$(command -v hc)" = "/usr/local/bin/hc"; \
-    herdr_core_ver_out="$(hc --version)"; \
-    printf '%s\n' "${herdr_core_ver_out}"; \
-    printf '%s\n' "${herdr_core_ver_out}" | grep -Fx "hc ${HERDR_CORE_VERSION}"
-
 # Stripe CLI is pinned to a concrete stable release. Keep this layer after
-# herdr-core so version bumps only rebuild this install and the cheap final
+# Terraform so version bumps only rebuild this install and the cheap final
 # setup. The GitHub release publishes one static binary at the root of
 # stripe_<version>_linux_x86_64.tar.gz and stripe_<version>_linux_arm64.tar.gz.
 ARG STRIPE_CLI_VERSION=1.56.4
@@ -741,10 +685,10 @@ RUN set -eux; \
     printf '%s\n' "${stripe_ver_out}"; \
     printf '%s\n' "${stripe_ver_out}" | grep -Fx "stripe version ${STRIPE_CLI_VERSION}"
 
-# devenv runs each container as a Herdr machine: sshd is the main process
-# and tini is PID 1 in front of the entrypoint. The host keys the package
+# devenv logs in to each container over SSH: sshd is the main process and
+# tini is PID 1 in front of the entrypoint. The host keys the package
 # generates at build time are deleted; dev-entrypoint installs the per-user
-# host key from /devenv/herdr on every start so a recreated container keeps
+# host key from /devenv/login on every start so a recreated container keeps
 # its identity.
 RUN apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
@@ -895,19 +839,17 @@ if [[ "${codex_logs_size}" -gt 1073741824 ]]; then
     mv -f "${codex_logs}-shm" "${codex_logs}-shm.stale-${stamp}" 2>/dev/null || true
 fi
 
-# Serve mode. The container is a Herdr machine: sshd is the main process and
-# the Herdr server runs as the container user. There is no shell to exec.
+# Serve mode. sshd is the main process and devenv logs in over SSH. There is
+# no shell to exec.
 devenv_dir="${DEVENV_DIR:-/devenv}"
-pane_cwd="${DEVENV_PANE_CWD:-${workspace}}"
-herdr_volume="${DEVENV_HERDR_VOLUME:-/var/lib/devenv/herdr}"
 image_path="${PATH}"
 
 for required in \
-    "${devenv_dir}/herdr/ssh_host_ed25519_key" \
-    "${devenv_dir}/herdr/ssh_host_ed25519_key.pub" \
-    "${devenv_dir}/herdr/id_ed25519.pub"; do
+    "${devenv_dir}/login/ssh_host_ed25519_key" \
+    "${devenv_dir}/login/ssh_host_ed25519_key.pub" \
+    "${devenv_dir}/login/id_ed25519.pub"; do
     if [[ ! -f "${required}" ]]; then
-        echo "missing ${required}; start this container with 'dev up' so devenv mounts its Herdr keys" >&2
+        echo "missing ${required}; start this container with 'dev up', from the devenv that built this image, so it mounts the SSH keys" >&2
         exit 1
     fi
 done
@@ -925,9 +867,9 @@ fi
 # pass. The macOS bind mount of ~/.devenv is the wrong place for them. They
 # are copied on every start, so a recreated container presents the same key.
 install -d -m 0755 -o root -g root /run/devenv /run/sshd
-install -m 0600 -o root -g root "${devenv_dir}/herdr/ssh_host_ed25519_key" /run/devenv/ssh_host_ed25519_key
-install -m 0644 -o root -g root "${devenv_dir}/herdr/ssh_host_ed25519_key.pub" /run/devenv/ssh_host_ed25519_key.pub
-install -m 0600 -o "${uid}" -g "${gid}" "${devenv_dir}/herdr/id_ed25519.pub" /run/devenv/authorized_keys
+install -m 0600 -o root -g root "${devenv_dir}/login/ssh_host_ed25519_key" /run/devenv/ssh_host_ed25519_key
+install -m 0644 -o root -g root "${devenv_dir}/login/ssh_host_ed25519_key.pub" /run/devenv/ssh_host_ed25519_key.pub
+install -m 0600 -o "${uid}" -g "${gid}" "${devenv_dir}/login/id_ed25519.pub" /run/devenv/authorized_keys
 
 # devenv runs one Dagger engine for every workspace on the machine and passes
 # its address here. Sessions get DAGGER_ENGINE below. The dagger wrapper reads
@@ -940,7 +882,7 @@ if [[ "${DAGGER_ENGINE:-}" == tcp://* && -n "${DEVENV_DAGGER_ENGINE_IMAGE:-}" ]]
 fi
 
 # OpenSSH 9.2 keeps only the first SetEnv directive, so every variable goes
-# on that one line. This is what an SSH-started herdr server inherits.
+# on that one line.
 workspace_env_names=(
     DOCKER_HOST GIT_CONFIG_GLOBAL BUILDX_CONFIG BUILDX_BUILDER
     DEVENV_DOCKER_ID DEVENV_DOCKER_MIRROR DEVENV_BUILD_CACHE_REGISTRY DEVENV_BUILD_CACHE_REPO
@@ -974,120 +916,6 @@ PidFile /run/sshd.pid
 SetEnv ${session_env}
 SSHD_CONF
 /usr/sbin/sshd -t
-
-# Herdr config, sockets, and state live on the per-worktree volume. The home
-# is shared by every container, so a symlink there resolves per container.
-# XDG_CONFIG_HOME is never set: gh, git, and other XDG-aware tools in every
-# pane would follow it onto the volume.
-install -d -m 0755 "${herdr_volume}"
-chown "${uid}:${gid}" "${herdr_volume}"
-install -d -m 0700 -o "${uid}" -g "${gid}" "${herdr_volume}/herdr" "${herdr_volume}/state" "${herdr_volume}/core-state"
-
-ensure_user_dir() {
-    if [[ ! -d "$1" ]]; then
-        install -d -m 0755 -o "${uid}" -g "${gid}" "$1"
-    fi
-}
-
-link_herdr_dir() {
-    local link="$1" target="$2"
-    if [[ -L "${link}" ]]; then
-        if [[ "$(readlink "${link}")" == "${target}" ]]; then
-            return 0
-        fi
-        rm -f "${link}"
-    elif [[ -e "${link}" ]]; then
-        local aside="${link}.pre-devenv-$(date -u +%Y%m%dT%H%M%SZ)"
-        echo "warning: moving ${link} to ${aside}; Herdr state now lives on the per-worktree volume" >&2
-        mv "${link}" "${aside}"
-    fi
-    ln -s "${target}" "${link}"
-    chown -h "${uid}:${gid}" "${link}"
-}
-
-ensure_user_dir "${home_dir}/.config"
-link_herdr_dir "${home_dir}/.config/herdr" "${herdr_volume}/herdr"
-ensure_user_dir "${home_dir}/.local"
-ensure_user_dir "${home_dir}/.local/state"
-link_herdr_dir "${home_dir}/.local/state/herdr" "${herdr_volume}/state"
-# herdr-core keeps its identity (core.json), state, and socket under
-# ~/.local/state/herdr-core. The Mac's core pins that identity, so it has to
-# survive dev down and dev up on the per-worktree volume.
-link_herdr_dir "${home_dir}/.local/state/herdr-core" "${herdr_volume}/core-state"
-
-# Herdr's default new_cwd is "follow", which starts the first pane in $HOME.
-# A fixed path puts it in the worktree. The file is written once; the server
-# updates it afterwards.
-herdr_config="${herdr_volume}/herdr/config.toml"
-if [[ ! -f "${herdr_config}" ]]; then
-    install -m 0644 -o "${uid}" -g "${gid}" /dev/null "${herdr_config}"
-    printf 'onboarding = false\n\n[terminal]\nnew_cwd = "%s"\n' "${pane_cwd}" > "${herdr_config}"
-fi
-
-# herdr server stays in the foreground. The loop restarts it when it dies
-# and stays out of the way when a client already started one over SSH:
-# a second start fails with "already running". setsid makes the server its
-# own session leader, which is how Herdr tells a server that survives SSH
-# disconnects from one that would get SIGHUP; without it, machine add asks
-# to restart the server. -w keeps the loop waiting on the server's exit.
-herdr_env=(
-    "HOME=${home_dir}"
-    "USER=${user_name}"
-    "LOGNAME=${user_name}"
-    "SHELL=/bin/bash"
-    "CODEX_HOME=${home_dir}/.codex"
-    "CODEX_SQLITE_HOME=${sqlite_home}"
-    "PATH=${image_path}"
-)
-for name in "${workspace_env_names[@]}"; do
-    if [[ -n "${!name:-}" ]]; then
-        herdr_env+=("${name}=${!name}")
-    fi
-done
-
-herdr_server_running() {
-    gosu "${user_name}" env "${herdr_env[@]}" herdr status server 2>/dev/null | grep -q '^status: running'
-}
-
-supervise_herdr_server() {
-    local status
-    while true; do
-        if herdr_server_running; then
-            sleep 10
-            continue
-        fi
-        echo "devenv: starting herdr server" >&2
-        status=0
-        setsid -w gosu "${user_name}" env "${herdr_env[@]}" herdr server </dev/null || status=$?
-        echo "devenv: herdr server exited with status ${status}" >&2
-        sleep 3
-    done
-}
-
-# herdr-core (hc) is the server the Herdr desktop app talks to. The app
-# opens new terminals in the core's working directory, so the core starts
-# here, from the pane directory, instead of waiting for the Mac's core to
-# start it over SSH from the home. hc server start detaches the core into
-# its own session and returns at once; when a core is already running, in
-# any directory, it only reports it. Every hc command auto-starts a missing
-# core, so the loop keeps the directory right after an hc server stop too.
-# It warns "no systemd user manager here" on each start; that is expected.
-start_hc_core() {
-    (cd "${pane_cwd}" 2>/dev/null || cd /
-     gosu "${user_name}" env "${herdr_env[@]}" hc server start >/dev/null </dev/null) ||
-        echo "devenv: hc server start failed" >&2
-}
-
-supervise_hc_core() {
-    while true; do
-        start_hc_core
-        sleep 10
-    done
-}
-
-cd "${pane_cwd}" 2>/dev/null || cd /
-supervise_herdr_server &
-supervise_hc_core &
 
 exec /usr/local/lib/devenv/devenv-engine /usr/sbin/sshd -D -e
 SCRIPT

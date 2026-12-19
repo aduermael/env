@@ -16,10 +16,10 @@ func TestSSHLoginWorktreeDirectory(t *testing.T) {
 	} {
 		t.Run(tc.checkout, func(t *testing.T) {
 			rec := worktreeRecord{ID: "test-env", WorktreePath: tc.checkout, GitCommonDir: "/repo/.git"}
-			args, register := sessionPlan(config{UserSSHDir: "/ssh"}, rec)
+			args := sshLoginArgs(config{UserSSHDir: "/ssh"}, rec)
 			want := `cd -- "` + tc.dir + `" && exec "${SHELL:-/bin/bash}" -l`
-			if register || args[len(args)-1] != want {
-				t.Fatalf("login=%q register=%v; want command %q", args, register, want)
+			if args[len(args)-1] != want {
+				t.Fatalf("login=%q; want command %q", args, want)
 			}
 		})
 	}
