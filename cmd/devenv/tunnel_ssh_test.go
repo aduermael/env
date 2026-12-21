@@ -35,7 +35,7 @@ func tunnelSessionEnvironment(t *testing.T, dir, username string) (string, tunne
 		}
 		return start + body
 	}
-	script := section("workspace_env_names=(", "cat > /etc/ssh/sshd_config.d/devenv.conf") + section("herdr_env=(", "herdr_server_running()") + `printf '%s\n' "$session_env"; printf '%s\n' "${herdr_env[@]}"`
+	script := section("workspace_env_names=(", "cat > /etc/ssh/sshd_config.d/devenv.conf") + `printf '%s\n' "$session_env"`
 	profile := tunnelState{ID: testTunnelID, Domain: "example.dev"}
 	shell := exec.Command("bash", "-eu", "-c", script)
 	runtimeEnv := append(engineEnvironment(worktree{CommonDir: "/repo/.git"}, worktreeRecord{ID: "test-worktree"}), profile.environment()...)
@@ -45,16 +45,13 @@ func tunnelSessionEnvironment(t *testing.T, dir, username string) (string, tunne
 	if err != nil {
 		t.Fatalf("entrypoint environment generation: %s %v", out, err)
 	}
-	session, server, ok := strings.Cut(string(out), "\n")
+	session, _, ok := strings.Cut(string(out), "\n")
 	if !ok {
 		t.Fatal("missing generated environment")
 	}
 	for _, value := range runtimeEnv {
 		if !strings.Contains(session, " "+value) {
 			t.Fatalf("SSH configuration missing %s", value)
-		}
-		if !strings.Contains(server, value+"\n") {
-			t.Fatalf("supervised server missing %s", value)
 		}
 	}
 	return session, profile

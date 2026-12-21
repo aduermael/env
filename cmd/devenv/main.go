@@ -43,7 +43,7 @@ type config struct {
 	HostSocket     string
 	ProxyContainer string
 	ProxyPort      string
-	// UserSSHDir is the Mac's ~/.ssh: the Herdr client key and the managed
+	// UserSSHDir is the Mac's ~/.ssh: the login client key and the managed
 	// include in its config live there.
 	UserSSHDir string
 	// ContainerUser is the account sshd accepts inside the container.
@@ -54,11 +54,9 @@ type config struct {
 	DeleteData    bool
 	// All removes every managed container for this root. Without it, down
 	// removes only the current worktree's container.
-	All       bool
-	Tunnel    bool
-	TunnelSet bool
-	// Herdr registers the workspace with Herdr clients instead of opening an SSH login.
-	Herdr        bool
+	All          bool
+	Tunnel       bool
+	TunnelSet    bool
 	PublicTunnel *tunnelState
 	// DaggerVersion is the Dagger CLI release in Image, read from the image
 	// by setup and up. The shared Dagger engine runs the same release.
@@ -259,7 +257,6 @@ func parseUpFlags(args []string) (config, error) {
 	fs.StringVar(&cfg.ProxyPort, "proxy-port", cfg.ProxyPort, "localhost port for the safe Docker socket proxy")
 	fs.BoolVar(&cfg.Quiet, "quiet", false, "reduce status output")
 	fs.BoolVar(&cfg.Tunnel, "tunnel", false, "enable public tunnel; --tunnel=false suspends the existing allocation")
-	fs.BoolVar(&cfg.Herdr, "herdr", false, "register the container with Herdr instead of opening an SSH login")
 	if err := fs.Parse(args); err != nil {
 		return config{}, err
 	}
@@ -459,7 +456,10 @@ func setup(ctx context.Context, cfg config, stdout, stderr io.Writer) error {
 	if err := ensureSSH(cfg, stdout, stderr); err != nil {
 		return err
 	}
-	if err := ensureHerdrKeys(cfg, stdout, stderr, sshKeygen); err != nil {
+	if err := migrateLegacyState(cfg, stdout); err != nil {
+		return err
+	}
+	if err := ensureLoginKeys(cfg, stdout, stderr, sshKeygen); err != nil {
 		return err
 	}
 	reg, err := loadRegistry(registryPath(cfg))
@@ -582,10 +582,9 @@ func down(ctx context.Context, cfg config, stdout, stderr io.Writer) error {
 		if err := removeCodexSqliteVolume(ctx, cfg); err != nil {
 			return err
 		}
-		if err := removeHerdrVolumes(ctx, cfg, stdout); err != nil {
+		if err := removeLegacyVolumes(ctx, cfg, stdout); err != nil {
 			return err
 		}
-		notice(stderr, "saved Herdr machines now point at deleted keys; list them with 'herdr machine list' and remove them with 'herdr machine remove <id>', and with 'hc machine ls' and 'hc machine rm <name>' for the desktop app")
 	} else {
 		status(cfg, stdout, "keep: %s", cfg.Root)
 	}
@@ -605,7 +604,7 @@ func ensureLayout(cfg config, stdout io.Writer) error {
 		{filepath.Join(cfg.Root, "home", ".codex"), 0o700},
 		{filepath.Join(cfg.Root, "ssh"), 0o700},
 		{filepath.Join(cfg.Root, "run"), 0o700},
-		{filepath.Join(cfg.Root, "herdr"), 0o700},
+		{loginDir(cfg), 0o700},
 	}
 	for _, dir := range dirs {
 		if err := os.MkdirAll(dir.path, dir.mode); err != nil {
@@ -1284,7 +1283,7 @@ dev() {
       -*) ;;
       up|down|list|attach) cmd=$1; shift ;;
       *)
-        echo "usage: dev [up] [--herdr] [flags] | dev down [flags] | dev list | dev attach <name>" >&2
+        echo "usage: dev [up] [flags] | dev down [flags] | dev list | dev attach <name>" >&2
         return 2
         ;;
     esac
@@ -1466,7 +1465,7 @@ Commands:
   up       Start the dev container for the current git worktree and open an SSH login. The container keeps running after the login exits.
   list     Show managed environments, how long each running one has been up, and the devenv attach command.
   attach   Open an SSH login to a named environment. The container keeps running after the login exits.
-  stop     Remove the dev container for the current git worktree. The Herdr machine and registry row stay.
+  stop     Remove the dev container for the current git worktree. The SSH alias and registry row stay.
   down     Remove the dev container for the current git worktree. --all removes every managed container. State in ~/.devenv is kept unless --all --delete-data is set.
 
 Setup flags:
@@ -1482,7 +1481,6 @@ Setup flags:
   --no-zshrc                 Skip zshrc installation.
 
 Up flags:
-  --herdr                   Register the container with Herdr instead of opening an SSH login.
   --tunnel                  Enable a stable public tunnel for this worktree; --tunnel=false suspends it.
   --image string             Local dev image tag (default %q or DEVENV_IMAGE).
   --root path                State directory (default $HOME/.devenv or DEVENV_HOME).

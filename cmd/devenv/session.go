@@ -38,22 +38,13 @@ func sshLoginArgs(cfg config, rec worktreeRecord) []string {
 	dir := containerWorkspace
 	if rec.WorktreePath != "" && rec.WorktreePath != filepath.Dir(rec.GitCommonDir) {
 		// resolveWorktree only accepts linked checkouts at <repo>/worktrees/<name>.
-		dir = (worktree{Name: filepath.Base(rec.WorktreePath)}).PaneDir()
+		dir = (worktree{Name: filepath.Base(rec.WorktreePath)}).ContainerDir()
 	}
 	return []string{"ssh", "-t", "-F", userSSHConfigPath(cfg), containerName(rec.ID), sshLoginCommand(dir)}
 }
 
 func sshLoginCommand(dir string) string {
 	return `cd -- "` + shellDoubleQuoteContent(dir) + `" && exec "${SHELL:-/bin/bash}" -l`
-}
-
-// sessionPlan is what up does once the container is ready.
-// Herdr registers and does not log in. Otherwise the only command is the SSH login.
-func sessionPlan(cfg config, rec worktreeRecord) (login []string, register bool) {
-	if cfg.Herdr {
-		return nil, true
-	}
-	return sshLoginArgs(cfg, rec), false
 }
 
 // runSSHLogin runs a login argv on the user's terminal and returns the
@@ -230,7 +221,7 @@ func listEnvs(ctx context.Context, cfg config, stdout io.Writer) error {
 	if err := dockerCheck(ctx); err != nil {
 		return err
 	}
-	reg, err := loadRegistry(registryPath(cfg))
+	reg, err := loadRegistry(registryReadPath(cfg))
 	if err != nil {
 		return err
 	}
@@ -265,7 +256,7 @@ func attach(ctx context.Context, cfg config, name string) error {
 	if err := ensureMacOS(); err != nil {
 		return err
 	}
-	reg, err := loadRegistry(registryPath(cfg))
+	reg, err := loadRegistry(registryReadPath(cfg))
 	if err != nil {
 		return err
 	}

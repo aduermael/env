@@ -104,8 +104,8 @@ func TestResolveWorktreeMainCheckout(t *testing.T) {
 		if wt.Name != "" {
 			t.Fatalf("Name = %q, want empty", wt.Name)
 		}
-		if wt.PaneDir() != "/workspace" {
-			t.Fatalf("PaneDir = %q, want /workspace", wt.PaneDir())
+		if wt.ContainerDir() != "/workspace" {
+			t.Fatalf("ContainerDir = %q, want /workspace", wt.ContainerDir())
 		}
 		if wt.RepoSlug() != "env" || wt.WorktreeSlug() != "root" {
 			t.Fatalf("slugs = %q/%q, want env/root", wt.RepoSlug(), wt.WorktreeSlug())
@@ -137,8 +137,8 @@ func TestResolveWorktreeLinkedUsesCheckoutName(t *testing.T) {
 		if wt.Name != "feature" {
 			t.Fatalf("Name = %q, want feature", wt.Name)
 		}
-		if wt.PaneDir() != "/workspace/worktrees/feature" {
-			t.Fatalf("PaneDir = %q", wt.PaneDir())
+		if wt.ContainerDir() != "/workspace/worktrees/feature" {
+			t.Fatalf("ContainerDir = %q", wt.ContainerDir())
 		}
 		if !filepath.IsAbs(wt.GitDir) || !filepath.IsAbs(wt.CommonDir) {
 			t.Fatal("registry keys must be absolute")
@@ -292,7 +292,7 @@ func TestMintMachineIDRetriesOnCollision(t *testing.T) {
 }
 
 func TestRegistryKeepsIDAndPortPerWorktree(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "herdr", "worktrees.json")
+	path := filepath.Join(t.TempDir(), "login", "worktrees.json")
 	reg, err := loadRegistry(path)
 	if err != nil {
 		t.Fatal(err)
@@ -383,9 +383,9 @@ func TestRenderSSHConfig(t *testing.T) {
 		{ID: "env-root-a1b2c3", Port: 43107},
 		{ID: "env-feature-c4d5e6", Port: 43108},
 	}
-	got := renderSSHConfig("dev", "/Users/me/.ssh/devenv_herdr_ed25519", "/Users/me/.devenv/herdr/known_hosts", records)
+	got := renderSSHConfig("dev", "/Users/me/.ssh/devenv_login_ed25519", "/Users/me/.devenv/login/known_hosts", records)
 	for _, want := range []string{
-		"Host devenv-*\n  User dev\n  IdentityFile /Users/me/.ssh/devenv_herdr_ed25519\n  IdentitiesOnly yes\n  UserKnownHostsFile /Users/me/.devenv/herdr/known_hosts\n  StrictHostKeyChecking accept-new\n",
+		"Host devenv-*\n  User dev\n  IdentityFile /Users/me/.ssh/devenv_login_ed25519\n  IdentitiesOnly yes\n  UserKnownHostsFile /Users/me/.devenv/login/known_hosts\n  StrictHostKeyChecking accept-new\n",
 		"Host devenv-env-root-a1b2c3\n  HostName 127.0.0.1\n  Port 43107\n",
 		"Host devenv-env-feature-c4d5e6\n  HostName 127.0.0.1\n  Port 43108\n",
 	} {
@@ -400,7 +400,7 @@ func TestRenderSSHConfig(t *testing.T) {
 
 func TestUpsertTopBlockInsertsThenReplaces(t *testing.T) {
 	existing := "Host github.com\n  User git\n"
-	block := "# >>> devenv herdr >>>\nInclude /a/ssh_config\n# <<< devenv herdr <<<\n"
+	block := "# >>> devenv login >>>\nInclude /a/ssh_config\n# <<< devenv login <<<\n"
 
 	next, changed, err := upsertTopBlock(existing, sshConfigStartMarker, sshConfigEndMarker, block)
 	if err != nil || !changed {
@@ -418,7 +418,7 @@ func TestUpsertTopBlockInsertsThenReplaces(t *testing.T) {
 		t.Fatalf("rewrite: changed=%v err=%v\n%s", changed, err, same)
 	}
 
-	moved := "# >>> devenv herdr >>>\nInclude /b/ssh_config\n# <<< devenv herdr <<<\n"
+	moved := "# >>> devenv login >>>\nInclude /b/ssh_config\n# <<< devenv login <<<\n"
 	replaced, changed, err := upsertTopBlock(next, sshConfigStartMarker, sshConfigEndMarker, moved)
 	if err != nil || !changed {
 		t.Fatalf("replace: changed=%v err=%v", changed, err)
@@ -432,7 +432,7 @@ func TestUpsertTopBlockInsertsThenReplaces(t *testing.T) {
 }
 
 func TestRemoveBlockLeavesOtherLines(t *testing.T) {
-	text := "# top comment\n# >>> devenv herdr >>>\nInclude /a/ssh_config\n# <<< devenv herdr <<<\n\nHost github.com\n  User git\n"
+	text := "# top comment\n# >>> devenv login >>>\nInclude /a/ssh_config\n# <<< devenv login <<<\n\nHost github.com\n  User git\n"
 	next, changed, err := removeBlock(text, sshConfigStartMarker, sshConfigEndMarker)
 	if err != nil || !changed {
 		t.Fatalf("changed=%v err=%v", changed, err)
@@ -444,7 +444,7 @@ func TestRemoveBlockLeavesOtherLines(t *testing.T) {
 	if err != nil || changed || same != next {
 		t.Fatalf("second remove: changed=%v err=%v", changed, err)
 	}
-	if _, _, err := removeBlock("# >>> devenv herdr >>>\n", sshConfigStartMarker, sshConfigEndMarker); err == nil {
+	if _, _, err := removeBlock("# >>> devenv login >>>\n", sshConfigStartMarker, sshConfigEndMarker); err == nil {
 		t.Fatal("expected an error for an incomplete block")
 	}
 }
@@ -468,14 +468,14 @@ func TestWriteSSHConfigsAndDeleteData(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantInclude := "Include " + filepath.Join(cfg.Root, "herdr", "ssh_config")
+	wantInclude := "Include " + filepath.Join(cfg.Root, "login", "ssh_config")
 	if !strings.HasPrefix(string(userConfig), sshConfigStartMarker+"\n"+wantInclude+"\n"+sshConfigEndMarker+"\n") {
 		t.Fatalf("include block missing or not at top:\n%s", userConfig)
 	}
 	if !strings.HasSuffix(string(userConfig), "Host github.com\n  User git\n") {
 		t.Fatalf("existing lines changed:\n%s", userConfig)
 	}
-	rendered, err := os.ReadFile(filepath.Join(cfg.Root, "herdr", "ssh_config"))
+	rendered, err := os.ReadFile(filepath.Join(cfg.Root, "login", "ssh_config"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -495,7 +495,7 @@ func TestWriteSSHConfigsAndDeleteData(t *testing.T) {
 	}
 }
 
-func TestEnsureHerdrKeysLeavesExistingKeys(t *testing.T) {
+func TestEnsureLoginKeysLeavesExistingKeys(t *testing.T) {
 	base := t.TempDir()
 	cfg := config{
 		Root:       filepath.Join(base, "devenv"),
@@ -509,13 +509,13 @@ func TestEnsureHerdrKeysLeavesExistingKeys(t *testing.T) {
 		return nil
 	}
 
-	if err := ensureHerdrKeys(cfg, io.Discard, io.Discard, keygen); err != nil {
+	if err := ensureLoginKeys(cfg, io.Discard, io.Discard, keygen); err != nil {
 		t.Fatal(err)
 	}
 	if calls != 2 {
 		t.Fatalf("keygen calls = %d, want 2", calls)
 	}
-	clientKey := filepath.Join(cfg.UserSSHDir, "devenv_herdr_ed25519")
+	clientKey := filepath.Join(cfg.UserSSHDir, "devenv_login_ed25519")
 	info, err := os.Stat(clientKey)
 	if err != nil {
 		t.Fatal(err)
@@ -523,24 +523,24 @@ func TestEnsureHerdrKeysLeavesExistingKeys(t *testing.T) {
 	if info.Mode().Perm() != 0o600 {
 		t.Fatalf("client key mode = %o, want 600", info.Mode().Perm())
 	}
-	authorized, err := os.ReadFile(filepath.Join(cfg.Root, "herdr", "id_ed25519.pub"))
+	authorized, err := os.ReadFile(filepath.Join(cfg.Root, "login", "id_ed25519.pub"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(authorized) != "public devenv_herdr_ed25519\n" {
+	if string(authorized) != "public devenv_login_ed25519\n" {
 		t.Fatalf("authorized key = %q", authorized)
 	}
-	if _, err := os.Stat(filepath.Join(cfg.Root, "herdr", "ssh_host_ed25519_key.pub")); err != nil {
+	if _, err := os.Stat(filepath.Join(cfg.Root, "login", "ssh_host_ed25519_key.pub")); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := ensureHerdrKeys(cfg, io.Discard, io.Discard, keygen); err != nil {
+	if err := ensureLoginKeys(cfg, io.Discard, io.Discard, keygen); err != nil {
 		t.Fatal(err)
 	}
 	if calls != 2 {
 		t.Fatalf("keygen ran again: calls = %d", calls)
 	}
-	if err := ensureHerdrKeys(cfg, io.Discard, io.Discard, func(string) error { return errors.New("must not run") }); err != nil {
+	if err := ensureLoginKeys(cfg, io.Discard, io.Discard, func(string) error { return errors.New("must not run") }); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -582,10 +582,10 @@ func TestWorkspaceRunArgs(t *testing.T) {
 		{"-v", "/Users/me/src/env:/workspace"},
 		{"-v", "/Users/me/src/env:/Users/me/src/env"},
 		{"--mount", "type=bind,source=/Users/me/.devenv/gitconfig,target=/devenv/gitconfig,readonly"},
+		{"--mount", "type=bind,source=/Users/me/.devenv/login,target=/devenv/login,readonly"},
 		{"--mount", "type=volume,source=" + engineVolume(cfg, rec.ID) + ",target=" + engineDataPath},
 		{"--mount", "type=bind,source=/Users/me/.devenv/home,target=/home/dev"},
 		{"--mount", "type=bind,source=/Users/me/.devenv/ssh,target=/home/dev/.ssh"},
-		{"--mount", "type=volume,source=devenv-herdr-env-feature-c4d5e6,target=/var/lib/devenv/herdr"},
 		{"--mount", "type=volume,source=devenv-dockerproxy-codex-sqlite,target=/var/lib/codex-sqlite"},
 	}
 	for _, pair := range pairs {
@@ -593,8 +593,11 @@ func TestWorkspaceRunArgs(t *testing.T) {
 			t.Fatalf("missing %s %s in %v", pair[0], pair[1], args)
 		}
 	}
+	// Every mount is listed above: a new workspace gets no other state.
+	if got := countArgPair(args, "--mount"); got != 6 {
+		t.Fatalf("workspace has %d mounts, want 6: %v", got, args)
+	}
 	env := map[string]string{
-		"DEVENV_PANE_CWD":   "/workspace/worktrees/feature",
 		"LOCAL_USER_ID":     "501",
 		"LOCAL_GROUP_ID":    "20",
 		"LOCAL_USER_NAME":   "dev",
@@ -623,7 +626,7 @@ func TestZshrcDevFunctionCallsDevenv(t *testing.T) {
 	block := zshrcBlock(config{Root: "/Users/me/.devenv", Image: "local-dev:latest", ProxyImage: "p", ProxyContainer: "c", ProxyPort: "23750"})
 	for _, want := range []string{
 		`command devenv "$cmd" "$@"`,
-		"usage: dev [up] [--herdr] [flags] | dev down [flags] | dev list | dev attach <name>",
+		"usage: dev [up] [flags] | dev down [flags] | dev list | dev attach <name>",
 		"up|down|list|attach",
 	} {
 		if !strings.Contains(block, want) {
@@ -676,8 +679,6 @@ func TestZshrcDevFunctionDispatch(t *testing.T) {
 		{"--tunnel=false", "devenv\nup\n--tunnel=false", 0},
 		{"--quiet", "devenv\nup\n--quiet", 0},
 		{"up --quiet", "devenv\nup\n--quiet", 0},
-		{"--herdr", "devenv\nup\n--herdr", 0},
-		{"up --herdr", "devenv\nup\n--herdr", 0},
 		{"list", "devenv\nlist", 0},
 		{"attach env-root-a1b2c3", "devenv\nattach\nenv-root-a1b2c3", 0},
 		{"attach", "devenv\nattach", 0},
@@ -767,61 +768,20 @@ func TestParseDownFlags(t *testing.T) {
 	}
 }
 
-func TestHerdrMachineRegisteredMatchesTargetNotLabel(t *testing.T) {
-	machines := []herdrMachine{{ID: "x", Label: "renamed", Target: "devenv-env-root-a1b2c3", Session: "default", Enabled: true}}
-	if !herdrMachineRegistered(machines, "env-root-a1b2c3") {
-		t.Fatal("expected the alias target to match")
-	}
-	if herdrMachineRegistered([]herdrMachine{{Label: "env-root-a1b2c3", Target: "other"}}, "env-root-a1b2c3") {
-		t.Fatal("a matching label alone must not count")
-	}
-	want := []string{"machine", "add", "devenv-env-root-a1b2c3", "--label", "env-root-a1b2c3", "--remote-session", "default"}
-	if got := herdrMachineAddArgs("env-root-a1b2c3"); strings.Join(got, " ") != strings.Join(want, " ") {
-		t.Fatalf("machine add args = %v", got)
-	}
-}
-
-func TestParseUpHerdr(t *testing.T) {
-	cfg, err := parseUpFlags(nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if cfg.Herdr {
-		t.Fatal("Herdr defaults to false")
-	}
-	cfg, err = parseUpFlags([]string{"--herdr", "--quiet", "--tunnel"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !cfg.Herdr || !cfg.Quiet || !cfg.Tunnel || !cfg.TunnelSet {
-		t.Fatalf("Herdr=%v Quiet=%v Tunnel=%v TunnelSet=%v", cfg.Herdr, cfg.Quiet, cfg.Tunnel, cfg.TunnelSet)
-	}
-	cfg, err = parseUpFlags([]string{"--herdr=false"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if cfg.Herdr {
-		t.Fatal("--herdr=false should leave Herdr unset")
-	}
-}
-
-func TestUsageMentionsListAttachHerdr(t *testing.T) {
+func TestUsageMentionsListAttach(t *testing.T) {
 	var b strings.Builder
 	printUsage(&b)
 	text := b.String()
-	for _, want := range []string{"list", "attach", "--herdr"} {
+	for _, want := range []string{"list", "attach"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("usage missing %q:\n%s", want, text)
 		}
 	}
 }
 
-func TestSessionPlanSSHVersusHerdr(t *testing.T) {
+func TestSSHLoginArgs(t *testing.T) {
 	cfg := config{UserSSHDir: "/Users/me/.ssh"}
-	login, register := sessionPlan(cfg, worktreeRecord{ID: "env-root-a1b2c3"})
-	if register {
-		t.Fatal("default up registers Herdr")
-	}
+	login := sshLoginArgs(cfg, worktreeRecord{ID: "env-root-a1b2c3"})
 	want := []string{"ssh", "-t", "-F", "/Users/me/.ssh/config", "devenv-env-root-a1b2c3", `cd -- "/workspace" && exec "${SHELL:-/bin/bash}" -l`}
 	if strings.Join(login, " ") != strings.Join(want, " ") {
 		t.Fatalf("login argv = %q, want %q", login, want)
@@ -830,14 +790,6 @@ func TestSessionPlanSSHVersusHerdr(t *testing.T) {
 		if strings.Contains(strings.Join(login, " "), bad) {
 			t.Fatalf("login argv contains %q: %q", bad, login)
 		}
-	}
-	if got := sshLoginArgs(cfg, worktreeRecord{ID: "env-root-a1b2c3"}); strings.Join(got, " ") != strings.Join(want, " ") {
-		t.Fatalf("sshLoginArgs = %q", got)
-	}
-
-	login, register = sessionPlan(config{Herdr: true, UserSSHDir: cfg.UserSSHDir}, worktreeRecord{ID: "env-root-a1b2c3"})
-	if !register || login != nil {
-		t.Fatalf("herdr plan register=%v login=%q", register, login)
 	}
 }
 
@@ -963,9 +915,8 @@ func TestAttachRunsSSHForKnownName(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			login, register := sessionPlan(cfg, rec)
-			if register || strings.Join(login[1:], "\n") != got {
-				t.Fatalf("up and attach differ: up=%q attach=%q register=%v", login, got, register)
+			if login := sshLoginArgs(cfg, rec); strings.Join(login[1:], "\n") != got {
+				t.Fatalf("up and attach differ: up=%q attach=%q", login, got)
 			}
 		})
 	}

@@ -116,7 +116,7 @@ func validateTunnelPaths(cfg config, wt *worktree, settings *tunnelSettings) err
 	if wt != nil {
 		roots = append(roots, wt.RepoRoot)
 	}
-	reg, err := loadRegistry(registryPath(cfg))
+	reg, err := loadRegistry(registryReadPath(cfg))
 	if err != nil {
 		return err
 	}
