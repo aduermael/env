@@ -434,7 +434,7 @@ RUN set -eux; \
 
 # OS libraries for the Playwright browsers shared from the host's ~/.cache/ms-playwright.
 # Update with scripts/update-playwright.sh.
-ARG PLAYWRIGHT_VERSION=1.66.0
+ARG PLAYWRIGHT_VERSION=1.66.1
 RUN set -eux; \
     npx -y "playwright@${PLAYWRIGHT_VERSION}" install-deps chromium webkit; \
     rm -rf /var/lib/apt/lists/* /root/.npm
@@ -446,7 +446,7 @@ RUN set -eux; \
     pnpm add -g "@google/gemini-cli@${GEMINI_CLI_VERSION}"; \
     gemini --version
 
-ARG CLAUDE_CODE_VERSION=2.1.350
+ARG CLAUDE_CODE_VERSION=2.1.356
 RUN set -eux; \
     pnpm add -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"; \
     claude_pkg="$(pnpm list -g --depth -1 --json @anthropic-ai/claude-code | jq -r '.[0].dependencies["@anthropic-ai/claude-code"].path')"; \
@@ -459,9 +459,9 @@ RUN set -eux; \
     chmod -R g+rwX,a+rX "${COREPACK_HOME}" "${PNPM_HOME}"; \
     find "${COREPACK_HOME}" "${PNPM_HOME}" -type d -exec chmod g+s {} +
 
-ARG GROK_CLI_VERSION=1.0.115
-ARG GROK_CLI_SHA256_AMD64=fe2545711127d4f8690e849dd33afc606c91275ac89726709103039377332b72
-ARG GROK_CLI_SHA256_ARM64=e2b704f35df1d954b0eeb7561d6c0aa7ca039d3f0afa4220ab4d1acc88cf387b
+ARG GROK_CLI_VERSION=1.0.118
+ARG GROK_CLI_SHA256_AMD64=2e4ab8c9caa6d2d052b4abb25bbb26342b919f113c869da41b078f9a310f6db3
+ARG GROK_CLI_SHA256_ARM64=e84bb8ae0604ee274cd60273c05f84b6c6d27feaaa2880d0de330717a4a5caeb
 RUN set -eux; \
     image_arch="${TARGETARCH:-$(dpkg --print-architecture)}"; \
     case "${image_arch}" in \
@@ -481,9 +481,9 @@ RUN set -eux; \
 # bin/codex, bin/codex-code-mode-host, codex-package.json, codex-path/rg, and
 # codex-resources/bwrap. Installing the bare codex-${target} binary alone
 # makes `codex` exit with "this CLI has no complete local package".
-ARG CODEX_VERSION=rust-v0.178.0
-ARG CODEX_SHA256_AMD64=493626d618ba486c9322d273f475d28ab55d45301c4827f148b702a39377a84d
-ARG CODEX_SHA256_ARM64=bff839b7a3e92e73b3258f3edf5c518ce2c14d25541430f1e74f8bbb2fcaeb5c
+ARG CODEX_VERSION=rust-v0.179.0
+ARG CODEX_SHA256_AMD64=415bdd1152999b6d54c36986fb8f0b6fcf0ed6dfd1fdeab6f3137273cf1eb3cf
+ARG CODEX_SHA256_ARM64=2e03124a73bd05e332fca1d82beccdcdc05890ec3629fba919aa4044bec7d179
 RUN set -eux; \
     image_arch="${TARGETARCH:-$(dpkg --print-architecture)}"; \
     case "${image_arch}" in \
@@ -543,9 +543,9 @@ RUN set -eux; \
 # only rebuild this install and the cheap final setup. gke-gcloud-auth-plugin
 # is a gcloud component, so it is installed here with `gcloud components
 # install` rather than as a separately pinned CLI.
-ARG GCLOUD_CLI_VERSION=596.0.0
-ARG GCLOUD_CLI_SHA256_AMD64=766c7843bb19bbdad8699531532af6a7d30b7b39709a245529f92b3410fc4ea8
-ARG GCLOUD_CLI_SHA256_ARM64=63ab26852e061b17ec864021e38ef86afc4ef0fe242fb98c786cee409851e353
+ARG GCLOUD_CLI_VERSION=596.0.1
+ARG GCLOUD_CLI_SHA256_AMD64=75a98e5fd27078170a9ad33ff87a630d1248595cacf91b464a9c341b2213de61
+ARG GCLOUD_CLI_SHA256_ARM64=e0fff126166fb79a68c069db7603c8614a934160ca2077330f822359b8323b00
 RUN set -eux; \
     image_arch="${TARGETARCH:-$(dpkg --print-architecture)}"; \
     case "${image_arch}" in \
@@ -606,9 +606,9 @@ RUN set -eux; \
 # The CLI is installed outside PATH: /usr/local/bin/dagger is the devenv
 # wrapper (runtime/dagger) that sends it to the machine's shared engine, and
 # that engine runs the release pinned here (see the image label at the end).
-ARG DAGGER_CLI_VERSION=v1.0.0-beta.28
-ARG DAGGER_CLI_SHA256_AMD64=abd9f7e95f03c517e33cfbab0917fa1593d73e088d69304259884f8a47cc61a1
-ARG DAGGER_CLI_SHA256_ARM64=e69ad1f5f68024cf38098bce902decfb33085809eef39d36646dc7d5ab6bfacb
+ARG DAGGER_CLI_VERSION=v1.0.0
+ARG DAGGER_CLI_SHA256_AMD64=c904337c5b2bb118dfbb56531a36e927bc32310211a13550c2c23bcb2de7db9d
+ARG DAGGER_CLI_SHA256_ARM64=3bd21392876d756babee16db158187a142f774a9c30f74a6cd04f4c5994053b0
 RUN set -eux; \
     image_arch="${TARGETARCH:-$(dpkg --print-architecture)}"; \
     case "${image_arch}" in \
@@ -660,9 +660,9 @@ RUN set -eux; \
 # Terraform so version bumps only rebuild this install and the cheap final
 # setup. The GitHub release publishes one static binary at the root of
 # stripe_<version>_linux_x86_64.tar.gz and stripe_<version>_linux_arm64.tar.gz.
-ARG STRIPE_CLI_VERSION=1.56.4
-ARG STRIPE_CLI_SHA256_AMD64=d0e3f0d3dcdd079cf5aa50358bac476da40d990b52b33bde7c714ee876abac2b
-ARG STRIPE_CLI_SHA256_ARM64=a7966622ed19969ba999fbac08b9a510b5a52cb36e2a8a7c7bb97b23b7174a33
+ARG STRIPE_CLI_VERSION=1.57.0
+ARG STRIPE_CLI_SHA256_AMD64=6928521fa1cdffa49948c4aafc56283642b0d8b822ce75db1023686dc6a22458
+ARG STRIPE_CLI_SHA256_ARM64=ca62c672585caed4e2c39252ccbc8b9b31b43533e21d946f305ccc33d6d7cffd
 RUN set -eux; \
     image_arch="${TARGETARCH:-$(dpkg --print-architecture)}"; \
     case "${image_arch}" in \
