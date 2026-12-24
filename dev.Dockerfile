@@ -446,7 +446,7 @@ RUN set -eux; \
     pnpm add -g "@google/gemini-cli@${GEMINI_CLI_VERSION}"; \
     gemini --version
 
-ARG CLAUDE_CODE_VERSION=2.1.356
+ARG CLAUDE_CODE_VERSION=2.1.358
 RUN set -eux; \
     pnpm add -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"; \
     claude_pkg="$(pnpm list -g --depth -1 --json @anthropic-ai/claude-code | jq -r '.[0].dependencies["@anthropic-ai/claude-code"].path')"; \
@@ -459,9 +459,9 @@ RUN set -eux; \
     chmod -R g+rwX,a+rX "${COREPACK_HOME}" "${PNPM_HOME}"; \
     find "${COREPACK_HOME}" "${PNPM_HOME}" -type d -exec chmod g+s {} +
 
-ARG GROK_CLI_VERSION=1.0.118
-ARG GROK_CLI_SHA256_AMD64=2e4ab8c9caa6d2d052b4abb25bbb26342b919f113c869da41b078f9a310f6db3
-ARG GROK_CLI_SHA256_ARM64=e84bb8ae0604ee274cd60273c05f84b6c6d27feaaa2880d0de330717a4a5caeb
+ARG GROK_CLI_VERSION=1.0.119
+ARG GROK_CLI_SHA256_AMD64=8cc80280595edd2477f1530e865697879bb7546eb7a57de50f2ccd7ce55fb0f9
+ARG GROK_CLI_SHA256_ARM64=537a2ab2f75fa569e495521dc36764db5d481aa7cb29ce9a95738f0eab610a66
 RUN set -eux; \
     image_arch="${TARGETARCH:-$(dpkg --print-architecture)}"; \
     case "${image_arch}" in \
@@ -481,9 +481,9 @@ RUN set -eux; \
 # bin/codex, bin/codex-code-mode-host, codex-package.json, codex-path/rg, and
 # codex-resources/bwrap. Installing the bare codex-${target} binary alone
 # makes `codex` exit with "this CLI has no complete local package".
-ARG CODEX_VERSION=rust-v0.179.0
-ARG CODEX_SHA256_AMD64=415bdd1152999b6d54c36986fb8f0b6fcf0ed6dfd1fdeab6f3137273cf1eb3cf
-ARG CODEX_SHA256_ARM64=2e03124a73bd05e332fca1d82beccdcdc05890ec3629fba919aa4044bec7d179
+ARG CODEX_VERSION=rust-v0.180.0
+ARG CODEX_SHA256_AMD64=2cb8bcc392ab7d5a18e767bbd7350fbd88d499ada25d6ba7baaf33dc10b70cb2
+ARG CODEX_SHA256_ARM64=bb96fb69894e0047233cb116a231cb14048c48245dd3a78cc4133925e5c580d8
 RUN set -eux; \
     image_arch="${TARGETARCH:-$(dpkg --print-architecture)}"; \
     case "${image_arch}" in \
@@ -516,9 +516,9 @@ RUN set -eux; \
     test "$(codex --version)" = "codex-cli ${codex_version}"; \
     test -x /usr/local/bin/codex-code-mode-host
 
-ARG CURSOR_CLI_VERSION=2026.12.15-99da7c2
-ARG CURSOR_CLI_SHA256_AMD64=af67770ce88e20bd9271acf9f72f2b734aa8a1b4d2d3b557691358ced1c46343
-ARG CURSOR_CLI_SHA256_ARM64=9a0046ecf1269b3f58e2254ac2329f2694e40c6ecc1829434597f0bf8bf37c3c
+ARG CURSOR_CLI_VERSION=2026.12.23-045d656
+ARG CURSOR_CLI_SHA256_AMD64=a3e30342107d18925ec8f0caaddfdaea187ea05b7d8498259c34e3bbb5635094
+ARG CURSOR_CLI_SHA256_ARM64=9e4036633c7f34754a335156876a5bd257c97387e8f2de39277205ecbaaa004d
 RUN set -eux; \
     image_arch="${TARGETARCH:-$(dpkg --print-architecture)}"; \
     case "${image_arch}" in \
@@ -543,9 +543,9 @@ RUN set -eux; \
 # only rebuild this install and the cheap final setup. gke-gcloud-auth-plugin
 # is a gcloud component, so it is installed here with `gcloud components
 # install` rather than as a separately pinned CLI.
-ARG GCLOUD_CLI_VERSION=596.0.1
-ARG GCLOUD_CLI_SHA256_AMD64=75a98e5fd27078170a9ad33ff87a630d1248595cacf91b464a9c341b2213de61
-ARG GCLOUD_CLI_SHA256_ARM64=e0fff126166fb79a68c069db7603c8614a934160ca2077330f822359b8323b00
+ARG GCLOUD_CLI_VERSION=596.0.2
+ARG GCLOUD_CLI_SHA256_AMD64=afa23b16c3c9fafd20eaab4b538d945584d8d5696adcd4a4183f0cc878ca974b
+ARG GCLOUD_CLI_SHA256_ARM64=30a6304684631dde78e612c28a341bb96428b88a119f988f026e5ed8c4212868
 RUN set -eux; \
     image_arch="${TARGETARCH:-$(dpkg --print-architecture)}"; \
     case "${image_arch}" in \
