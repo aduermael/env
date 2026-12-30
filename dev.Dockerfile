@@ -459,9 +459,9 @@ RUN set -eux; \
     chmod -R g+rwX,a+rX "${COREPACK_HOME}" "${PNPM_HOME}"; \
     find "${COREPACK_HOME}" "${PNPM_HOME}" -type d -exec chmod g+s {} +
 
-ARG GROK_CLI_VERSION=1.0.121
-ARG GROK_CLI_SHA256_AMD64=b48a03c0a62215091e2088eaa7c4bb3d77ce56b6b6509d2d308edb936a839374
-ARG GROK_CLI_SHA256_ARM64=ba7d499d0c5fad5f1d4747403553c07f1617572133799a10c848896d13be595b
+ARG GROK_CLI_VERSION=1.0.122
+ARG GROK_CLI_SHA256_AMD64=a13cf78925562bfd98517f272675d735f6881b4983ca40862bc89dee8f9e87f3
+ARG GROK_CLI_SHA256_ARM64=2c57d898e74b9fb4628ed68cae197c8d7bf791414f3b3e541bb082f454167296
 RUN set -eux; \
     image_arch="${TARGETARCH:-$(dpkg --print-architecture)}"; \
     case "${image_arch}" in \
@@ -516,9 +516,9 @@ RUN set -eux; \
     test "$(codex --version)" = "codex-cli ${codex_version}"; \
     test -x /usr/local/bin/codex-code-mode-host
 
-ARG CURSOR_CLI_VERSION=2026.12.23-045d656
-ARG CURSOR_CLI_SHA256_AMD64=a3e30342107d18925ec8f0caaddfdaea187ea05b7d8498259c34e3bbb5635094
-ARG CURSOR_CLI_SHA256_ARM64=9e4036633c7f34754a335156876a5bd257c97387e8f2de39277205ecbaaa004d
+ARG CURSOR_CLI_VERSION=2026.12.29-c9d2c23
+ARG CURSOR_CLI_SHA256_AMD64=64a6693919b85003f8af5da9485cd2e6ab1c1ded45f8ba72fa29eee65bebcf56
+ARG CURSOR_CLI_SHA256_ARM64=6fb4e18801d175ed286fbcaf8fe184f0817ecb9bc39ed621e50eb335be82aa38
 RUN set -eux; \
     image_arch="${TARGETARCH:-$(dpkg --print-architecture)}"; \
     case "${image_arch}" in \
