@@ -6,10 +6,9 @@ description: >
   Dagger CLI, Terraform (`terraform`), Playwright (`playwright`),
   or Stripe CLI (`stripe`) release pin in this repo.
   Use only when the user runs /update-software or asks to run the
-  update-software skill; it checks
-  for a clean Git worktree, runs the matching ./scripts/update-*.sh, and
-  opens one pull request if dev.Dockerfile changes, no matter how many
-  packages were updated.
+  update-software skill; it discards outstanding Git worktree changes,
+  runs the matching ./scripts/update-*.sh, and opens one pull request if
+  dev.Dockerfile changes, no matter how many packages were updated.
 disable-model-invocation: true
 argument-hint: "PACKAGE[@VERSION]..."
 metadata:

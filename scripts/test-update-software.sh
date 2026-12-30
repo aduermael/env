@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Fixture test for the unified update-software skill runner.
 # Drives the shipped runner against a local git fixture for grok, codex,
-# cursor, gcloud-cli, kubectl, dagger, claude, terraform, playwright, gh, and stripe: dirty worktree abort, matching updater dispatch,
+# cursor, gcloud-cli, kubectl, dagger, claude, terraform, playwright, gh, and stripe: dirty worktree discard, matching updater dispatch,
 # unchanged-Dockerfile no-update path, and one PR for a multi-package run.
 set -euo pipefail
 
@@ -99,6 +99,10 @@ grep -Fq 'one pull request' "$skill_codex" \
     || die "codex skill does not require one pull request"
 grep -Fq 'Do not run the runner once per package' "$skill_codex" \
     || die "codex skill still tells the agent to run the runner once per package"
+grep -Fq 'Discard outstanding worktree changes' "$skill_codex" \
+    || die "codex skill does not discard outstanding worktree changes"
+grep -Fq 'discards outstanding Git worktree changes' "$skill_grok" \
+    || die "grok skill description does not discard outstanding worktree changes"
 printf 'ok: skill package list names terraform, playwright, gh, and stripe\n'
 
 tmpdir="$(mktemp -d "${TMPDIR:-/tmp}/test-update-software.XXXXXX")"
@@ -183,22 +187,36 @@ assert_no_commit_or_pr() {
     [[ -z "$extra_branches" ]] || die "${pkg}: origin grew extra branches: ${extra_branches}"
 }
 
+original_dockerfile="$(git -C "$fixture" hash-object dev.Dockerfile)"
+printf '\n# local edit\n' >> "${fixture}/dev.Dockerfile"
+printf 'staged\n' > "${fixture}/staged.txt"
+git -C "$fixture" add -- staged.txt
+printf 'dirty\n' > "${fixture}/dirty.txt"
+mkdir -p "${fixture}/untracked-dir"
+printf 'nested\n' > "${fixture}/untracked-dir/file.txt"
+: > "$invocation_log"
+rm -f "$gh_log"
+run_runner grok
+[[ "$RUNNER_STATUS" -eq 0 ]] || die "dirty worktree exited ${RUNNER_STATUS}: ${RUNNER_OUTPUT}"
+printf '%s\n' "$RUNNER_OUTPUT" | grep -Fq 'discarded outstanding changes:' \
+    || die "dirty worktree output missing discard notice: ${RUNNER_OUTPUT}"
+printf '%s\n' "$RUNNER_OUTPUT" | grep -Fq 'staged.txt' \
+    || die "discard notice did not list staged.txt: ${RUNNER_OUTPUT}"
+printf '%s\n' "$RUNNER_OUTPUT" | grep -Fq 'dirty.txt' \
+    || die "discard notice did not list dirty.txt: ${RUNNER_OUTPUT}"
+[[ "$(git -C "$fixture" hash-object dev.Dockerfile)" == "$original_dockerfile" ]] \
+    || die "dirty worktree left dev.Dockerfile modified"
+[[ ! -e "${fixture}/staged.txt" ]] || die "dirty worktree left staged.txt"
+[[ ! -e "${fixture}/dirty.txt" ]] || die "dirty worktree left dirty.txt"
+[[ ! -e "${fixture}/untracked-dir" ]] || die "dirty worktree left untracked-dir"
+[[ -z "$(git -C "$fixture" status --porcelain=v1 --untracked-files=normal)" ]] \
+    || die "worktree still dirty after discard: $(git -C "$fixture" status --porcelain=v1 --untracked-files=normal)"
+[[ "$(cat "$invocation_log")" == "update-grok.sh" ]] \
+    || die "dirty worktree did not run updater: $(cat "$invocation_log")"
+assert_no_commit_or_pr "dirty discard"
+printf 'ok: dirty worktree is discarded and the update continues\n'
+
 for pkg in "${packages[@]}"; do
-    : > "$invocation_log"
-    rm -f "$gh_log"
-    printf 'dirty\n' > "${fixture}/dirty.txt"
-
-    run_runner "$pkg"
-    [[ "$RUNNER_STATUS" -ne 0 ]] || die "${pkg}: dirty worktree exited 0"
-    printf '%s\n' "$RUNNER_OUTPUT" | grep -Fq 'working tree is dirty' \
-        || die "${pkg}: dirty worktree output missing dirty-tree error: ${RUNNER_OUTPUT}"
-    [[ ! -s "$invocation_log" ]] || die "${pkg}: updater ran on dirty worktree: $(cat "$invocation_log")"
-    assert_no_commit_or_pr "$pkg"
-    printf 'ok: %s dirty worktree aborts\n' "$pkg"
-    printf '%s\n' "$RUNNER_OUTPUT" | grep -F 'working tree is dirty'
-    printf 'updater not invoked; dev.Dockerfile unchanged; gh not invoked; no extra origin branch\n'
-
-    rm -f "${fixture}/dirty.txt"
     : > "$invocation_log"
     rm -f "$gh_log"
 

@@ -122,6 +122,16 @@ dirty_status() {
     git -C "$1" status --porcelain=v1 --untracked-files=normal
 }
 
+discard_outstanding_changes() {
+    local root="$1"
+    local dirty
+    dirty="$(dirty_status "$root")"
+    [[ -n "$dirty" ]] || return 0
+    printf 'discarded outstanding changes:\n%s\n' "$dirty"
+    git -C "$root" reset --hard HEAD >/dev/null
+    git -C "$root" clean -fd >/dev/null
+}
+
 single_dockerfile_change_only() {
     local line path status
     status="$(git status --porcelain=v1 --untracked-files=normal)"
@@ -196,7 +206,7 @@ main() {
     require_command git
     require_command gh
 
-    local dirty version branch base_branch body_file commit_file commit_sha pr_url
+    local version branch base_branch body_file commit_file commit_sha pr_url
     local i release_arg before after count
     repo_root="$(git rev-parse --show-toplevel 2>/dev/null)" || die "not inside a Git repository"
     [[ -f "${repo_root}/dev.Dockerfile" ]] || die "missing dev.Dockerfile"
@@ -206,11 +216,7 @@ main() {
         [[ -x "${repo_root}/${updater_rel}" ]] || die "missing executable: ./${updater_rel}"
     done
 
-    dirty="$(dirty_status "$repo_root")"
-    if [[ -n "$dirty" ]]; then
-        printf '%s\n' "$dirty" >&2
-        die "working tree is dirty; commit, stash, or remove changes before running this skill"
-    fi
+    discard_outstanding_changes "$repo_root"
 
     git -C "$repo_root" fetch origin main
 
