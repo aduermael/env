@@ -14,7 +14,7 @@ Supported `PACKAGE` values:
 - `cursor` — `./scripts/update-cursor.sh`
 - `gcloud-cli` — `./scripts/update-gcloud-cli.sh`
 - `kubectl` — `./scripts/update-kubectl.sh`
-- `dagger` — `./scripts/update-dagger.sh` (without a release argument, stays on `v1.0.0-beta.28` until a stable v1 release exists, then tracks the newest stable v1 release)
+- `dagger` — `./scripts/update-dagger.sh` (without a release argument, tracks the newest stable release)
 - `terraform` — `./scripts/update-terraform.sh` (without a release argument, tracks the newest stable HashiCorp Terraform release)
 - `claude` — `./scripts/update-claude.sh` (without a release argument, tracks the `@anthropic-ai/claude-code` NPM `latest` dist-tag)
 - `playwright` — `./scripts/update-playwright.sh` (without a release argument, tracks the `playwright` NPM `latest` dist-tag; the image installs that release's Chromium and WebKit system libraries)
@@ -26,7 +26,7 @@ Supported `PACKAGE` values:
 Run the bundled runner once from anywhere inside the target Git repository. Pass every package the user asked to update in that single invocation. Do not run the runner once per package. The runner opens one pull request for every pin that changed.
 
 ```bash
-./.codex/skills/update-software/scripts/update-software-pr.sh grok codex cursor gcloud-cli kubectl terraform claude playwright gh stripe
+./.codex/skills/update-software/scripts/update-software-pr.sh grok codex cursor gcloud-cli kubectl dagger terraform claude playwright gh stripe
 ```
 
 A specific release uses `PACKAGE@VERSION` inside a batch. For a single package, `PACKAGE VERSION` still works:
@@ -38,7 +38,7 @@ A specific release uses `PACKAGE@VERSION` inside a batch. For a single package, 
 ./.codex/skills/update-software/scripts/update-software-pr.sh cursor 2026.07.16-899851b
 ./.codex/skills/update-software/scripts/update-software-pr.sh gcloud-cli 581.0.0
 ./.codex/skills/update-software/scripts/update-software-pr.sh kubectl v1.37.0
-./.codex/skills/update-software/scripts/update-software-pr.sh dagger v1.0.0-beta.15
+./.codex/skills/update-software/scripts/update-software-pr.sh dagger v1.0.0
 ./.codex/skills/update-software/scripts/update-software-pr.sh terraform 1.16.5
 ./.codex/skills/update-software/scripts/update-software-pr.sh claude 2.1.238
 ./.codex/skills/update-software/scripts/update-software-pr.sh playwright 1.58.2
