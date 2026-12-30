@@ -103,8 +103,10 @@ grep -Fq 'Discard outstanding worktree changes' "$skill_codex" \
     || die "codex skill does not discard outstanding worktree changes"
 grep -Fq 'update-software-pr.sh grok codex cursor gcloud-cli kubectl dagger terraform claude playwright gh stripe' "$skill_codex" \
     || die "codex skill batch command skips dagger"
-grep -Fq 'tracks the newest stable v1 release' "$skill_codex" \
-    || die "codex skill does not track the newest stable Dagger v1 release"
+grep -Fq 'tracks the newest stable release' "$skill_codex" \
+    || die "codex skill does not track the newest stable Dagger release"
+grep -Fq 'newest stable v1' "$skill_codex" \
+    && die "codex skill still special-cases a Dagger v1 line"
 grep -Fq 'discards outstanding Git worktree changes' "$skill_grok" \
     || die "grok skill description does not discard outstanding worktree changes"
 printf 'ok: skill package list names terraform, playwright, gh, and stripe\n'

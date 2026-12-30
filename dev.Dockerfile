@@ -600,9 +600,8 @@ RUN set -eux; \
     printf '%s\n' "${kubectl_ver_out}"; \
     printf '%s\n' "${kubectl_ver_out}" | grep -F "Client Version: ${KUBECTL_VERSION}"
 
-# Dagger CLI stays on v1.0.0-beta.28 until a stable v1 release exists. Newer
-# v1.0.0 betas are ignored. Keep this layer after kubectl so version bumps
-# only rebuild this install and the cheap final setup.
+# Dagger CLI is pinned to a concrete release. Keep this layer after kubectl
+# so version bumps only rebuild this install and the cheap final setup.
 # The CLI is installed outside PATH: /usr/local/bin/dagger is the devenv
 # wrapper (runtime/dagger) that sends it to the machine's shared engine, and
 # that engine runs the release pinned here (see the image label at the end).

@@ -14,7 +14,7 @@ Supported `PACKAGE` values:
 - `cursor` — `./scripts/update-cursor.sh`
 - `gcloud-cli` — `./scripts/update-gcloud-cli.sh`
 - `kubectl` — `./scripts/update-kubectl.sh`
-- `dagger` — `./scripts/update-dagger.sh` (without a release argument, tracks the newest stable v1 release)
+- `dagger` — `./scripts/update-dagger.sh` (without a release argument, tracks the newest stable release)
 - `terraform` — `./scripts/update-terraform.sh` (without a release argument, tracks the newest stable HashiCorp Terraform release)
 - `claude` — `./scripts/update-claude.sh` (without a release argument, tracks the `@anthropic-ai/claude-code` NPM `latest` dist-tag)
 - `playwright` — `./scripts/update-playwright.sh` (without a release argument, tracks the `playwright` NPM `latest` dist-tag; the image installs that release's Chromium and WebKit system libraries)
