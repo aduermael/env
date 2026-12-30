@@ -1,6 +1,6 @@
 ---
 name: update-software
-description: Manual-only workflow for updating the Grok Build, Codex, Cursor CLI, Claude Code CLI, Google Cloud CLI (gcloud), GitHub CLI (gh), kubectl, Dagger CLI, Terraform, Playwright, or Stripe CLI release pin in this repo. Use only when the user explicitly invokes $update-software or asks to run the update-software skill; it checks for a clean Git worktree, runs the matching ./scripts/update-*.sh, and opens one pull request if dev.Dockerfile changes, no matter how many packages were updated.
+description: Manual-only workflow for updating the Grok Build, Codex, Cursor CLI, Claude Code CLI, Google Cloud CLI (gcloud), GitHub CLI (gh), kubectl, Dagger CLI, Terraform, Playwright, or Stripe CLI release pin in this repo. Use only when the user explicitly invokes $update-software or asks to run the update-software skill; it discards outstanding Git worktree changes, runs the matching ./scripts/update-*.sh, and opens one pull request if dev.Dockerfile changes, no matter how many packages were updated.
 ---
 
 # Update software pins
@@ -48,7 +48,7 @@ A specific release uses `PACKAGE@VERSION` inside a batch. For a single package, 
 
 The runner enforces the required behavior:
 
-- Fail immediately if the current worktree has uncommitted, staged, or untracked files.
+- Discard outstanding worktree changes (uncommitted, staged, and untracked files) before fetching `origin/main`.
 - Fetch `origin/main`.
 - Run every requested `./scripts/update-*.sh` in one temporary worktree based on `origin/main`.
 - Stop without a commit or PR when `dev.Dockerfile` is unchanged.
@@ -59,7 +59,7 @@ The runner enforces the required behavior:
 
 After the runner exits, report:
 
-- Dirty-tree failure details, if it stopped before running the updaters.
+- The discarded paths, when the runner prints `discarded outstanding changes:`.
 - "No update detected" when no Dockerfile change was produced. In a batch, also name each package that was already current.
 - The one branch name, commit SHA, and PR URL when a PR was opened.
 
