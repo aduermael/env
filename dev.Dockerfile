@@ -459,9 +459,9 @@ RUN set -eux; \
     chmod -R g+rwX,a+rX "${COREPACK_HOME}" "${PNPM_HOME}"; \
     find "${COREPACK_HOME}" "${PNPM_HOME}" -type d -exec chmod g+s {} +
 
-ARG GROK_CLI_VERSION=1.0.122
-ARG GROK_CLI_SHA256_AMD64=a13cf78925562bfd98517f272675d735f6881b4983ca40862bc89dee8f9e87f3
-ARG GROK_CLI_SHA256_ARM64=2c57d898e74b9fb4628ed68cae197c8d7bf791414f3b3e541bb082f454167296
+ARG GROK_CLI_VERSION=1.0.124
+ARG GROK_CLI_SHA256_AMD64=01a32cfa6b4550e6f47c938f3fd66960b999364b7634a51adff4fa49350d3940
+ARG GROK_CLI_SHA256_ARM64=3f896a8815cf225211ed0d4d327e8b6c4f47702120c2c99aa5eb347459a106a4
 RUN set -eux; \
     image_arch="${TARGETARCH:-$(dpkg --print-architecture)}"; \
     case "${image_arch}" in \
@@ -605,9 +605,9 @@ RUN set -eux; \
 # The CLI is installed outside PATH: /usr/local/bin/dagger is the devenv
 # wrapper (runtime/dagger) that sends it to the machine's shared engine, and
 # that engine runs the release pinned here (see the image label at the end).
-ARG DAGGER_CLI_VERSION=v1.0.0
-ARG DAGGER_CLI_SHA256_AMD64=c904337c5b2bb118dfbb56531a36e927bc32310211a13550c2c23bcb2de7db9d
-ARG DAGGER_CLI_SHA256_ARM64=3bd21392876d756babee16db158187a142f774a9c30f74a6cd04f4c5994053b0
+ARG DAGGER_CLI_VERSION=v1.0.1
+ARG DAGGER_CLI_SHA256_AMD64=786a1e168683b44cbd98f7a1a53f22d5ee8883cdcfcf0bf99b62af702d80349f
+ARG DAGGER_CLI_SHA256_ARM64=0406957995ae64066d90215cb7e8508e42a267c40c49e612753b989560809e4b
 RUN set -eux; \
     image_arch="${TARGETARCH:-$(dpkg --print-architecture)}"; \
     case "${image_arch}" in \
